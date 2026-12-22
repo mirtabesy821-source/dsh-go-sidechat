@@ -541,6 +541,7 @@ class AnalysisClient extends DshClient {
     String? workspaceId,
     String? agentPreset,
     String? sessionId,
+    bool ephemeral = false,
   }) async {
     calls.add('create:$agentPreset');
     return SessionCreated('analysis', returnedPreset);
@@ -594,7 +595,7 @@ class AnalysisClient extends DshClient {
   }
 
   @override
-  Future<void> cancel(String sessionId) async {
+  Future<void> cancel(String sessionId, {bool dispose = false}) async {
     expect(sessionId, 'analysis');
     cancels++;
   }

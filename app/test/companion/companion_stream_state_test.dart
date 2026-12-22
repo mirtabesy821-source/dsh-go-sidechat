@@ -245,7 +245,7 @@ class _CorrectionClient extends _Client {
   // This Host cannot stop the in-flight step. ChatController then steers the
   // correction into its active turn, the case where the old step can arrive late.
   @override
-  Future<void> cancel(String sessionId) async {
+  Future<void> cancel(String sessionId, {bool dispose = false}) async {
     throw const DshRemoteException('session/busy', 'Already committing the old step');
   }
 

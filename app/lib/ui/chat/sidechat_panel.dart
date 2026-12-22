@@ -511,7 +511,7 @@ class _SideChatHostState extends ConsumerState<_SideChatHost> {
         rows.add(_SideUserLine(text: text, contextAttached: isFirst && _firstPrompt != null && text == _firstQuestion));
       } else if (item is AssistantChatItem) {
         if (item.text.trim().isEmpty) continue;
-        rows.add(_SideAssistantLine(item: item));
+        rows.add(_SideAssistantLine(item));
       }
     }
     if (chat.running || _sending) rows.add(_SideThinkingLine(label: l10n.sideChatThinking));
