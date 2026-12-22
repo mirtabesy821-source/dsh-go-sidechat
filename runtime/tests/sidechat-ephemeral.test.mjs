@@ -68,7 +68,8 @@ test('ephemeral conflicts with workspace/session reuse before any lookup', async
     error => error instanceof RemoteError && error.code === 'session/ephemeral-options-conflict');
   // An older Host strips the unknown ephemeral field and reaches its normal workspace lookup.
   const old = new SessionCommandController({ workspaceRegistry: { get: () => undefined } }, {}, '/work');
-  await assert.rejects(old.create({ ephemeral: true, workspaceId: '__probe__' }),
+  // (An older Host's codec strips `ephemeral` before its controller sees this request.)
+  await assert.rejects(old.create({ workspaceId: '__probe__' }),
     error => error instanceof RemoteError && error.code === 'workspace/not-found');
 });
 

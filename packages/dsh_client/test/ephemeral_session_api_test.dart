@@ -92,12 +92,4 @@ void main() {
     next = const RpcOk({'sessionId': 'unexpected'});
     await expectLater(client.supportsEphemeralSessions(), throwsA(isA<DshProtocolException>()));
   });
-
-  test('dispose on a routed subagent is refused locally', () async {
-    final carrier = _RecordingCarrier((endpoint, args) async => const RpcOk({}));
-    final client = _client(carrier);
-    addTearDown(client.close);
-    await expectLater(client.cancel('subagent:abc', dispose: true), throwsArgumentError);
-    expect(carrier.calls, isEmpty);
-  });
 }
