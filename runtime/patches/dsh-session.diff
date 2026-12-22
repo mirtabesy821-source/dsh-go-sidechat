@@ -1,7 +1,25 @@
 # Declare local direct-phone run attribution on tool/call; upstream event types omit it; phone-caller-context.test.mjs.
 --- a/node_modules/@deepseek-ai/dsh-session/lib/types/types.d.ts
 +++ b/node_modules/@deepseek-ai/dsh-session/lib/types/types.d.ts
-@@ -356,6 +356,8 @@
+@@ -107,6 +107,8 @@
+      * would replay history the model can no longer act on.
+      */
+     readonly agentPreset?: string;
++    /** In-memory only: this Session is never persisted, listed, or attached to a workspace. */
++    readonly ephemeral?: boolean;
+ }
+ /**
+  * Durable product classification of a Session created from another one: a
+@@ -128,6 +130,8 @@
+     readonly origin?: SessionOrigin;
+     readonly delegationDepth?: number;
+     readonly agentPreset?: string;
++    /** Create an in-memory Session that is never persisted or listed. */
++    readonly ephemeral?: boolean;
+ }
+ /**
+  * Shared construction semantics for a Session built from writable Session data.
+@@ -356,6 +360,8 @@
          callId: ToolCallId;
          name: string;
          arguments: string;
@@ -10,3 +28,24 @@
      };
      /**
       * A completed tool call's model-facing result, optional internal failure
+
+--- a/node_modules/@deepseek-ai/dsh-session/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-session/lib/index.js
+@@ -362,6 +362,7 @@
+ 	if (record.origin !== void 0 && record.origin !== "subagent" && record.origin !== "side" && record.origin !== "rewind") throw new Error("session header origin must be \"subagent\", \"side\", or \"rewind\"");
+ 	if (record.delegationDepth !== void 0 && (typeof record.delegationDepth !== "number" || !Number.isSafeInteger(record.delegationDepth) || record.delegationDepth < 0)) throw new Error("session header delegationDepth must be a non-negative safe integer");
+ 	if (record.agentPreset !== void 0 && typeof record.agentPreset !== "string") throw new Error("session header agentPreset must be a string");
++	if (record.ephemeral !== void 0 && typeof record.ephemeral !== "boolean") throw new Error("session header ephemeral must be a boolean");
+ 	return deepFreeze(record);
+ }
+ /**
+@@ -663,7 +664,8 @@
+ 		isSeeded: meta?.isSeeded ?? false,
+ 		...meta?.origin === void 0 ? {} : { origin: meta.origin },
+ 		...meta?.delegationDepth === void 0 ? {} : { delegationDepth: meta.delegationDepth },
+-		...meta?.agentPreset === void 0 ? {} : { agentPreset: meta.agentPreset }
++		...meta?.agentPreset === void 0 ? {} : { agentPreset: meta.agentPreset },
++		...meta?.ephemeral === true ? { ephemeral: true } : {}
+ 	};
+ }
+ //#endregion

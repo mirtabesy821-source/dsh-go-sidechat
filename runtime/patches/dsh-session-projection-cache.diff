@@ -29,7 +29,35 @@
  		const record = this.requireTable().get(header.id);
  		if (record === void 0) return void 0;
  		const expected = lifecycleIdentityOf(header);
-@@ -295,7 +301,20 @@
+@@ -225,6 +231,7 @@
+ 	* @returns resolution after durability and event emission.
+ 	*/
+ 	async write(session) {
++		if (session.header.ephemeral === true) return;
+ 		const snapshot = session.readonlyView().getStates();
+ 		const rows = {};
+ 		for (const [key, meta] of Object.entries(snapshot.meta)) {
+@@ -241,6 +248,7 @@
+ 	}
+ 	installWritePath() {
+ 		this.ctx.on("session/event", (session, event) => {
++			if (session.header.ephemeral === true) return;
+ 			if (event.type === "turn/end") {
+ 				this.flushSoft(session, "turn/end");
+ 				return;
+@@ -260,9 +268,11 @@
+ 			}, this.config.writeIntervalMs);
+ 		});
+ 		this.ctx.on("session/created", (session) => {
++			if (session.header.ephemeral === true) return;
+ 			this.flushSoft(session, "create");
+ 		});
+ 		this.ctx.on("session/disposed", (session) => {
++			if (session.header.ephemeral === true) return;
+ 			this.flushSoft(session, "detach");
+ 			this.markClean(session);
+ 			this.dirty.delete(session);
+@@ -295,7 +305,20 @@
  		}
  	}
  	/** Replace one session's stored record with its log identity and a detached snapshot of `rows`. */

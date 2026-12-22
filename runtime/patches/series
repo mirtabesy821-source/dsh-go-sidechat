@@ -94,6 +94,7 @@ dsh-agent.diff
 dsh-exec-host.diff
 dsh-fs-exec-host.diff
 dsh-session-store.diff
+dsh-session-data-persisted.diff
 dsh-tool-registry-ptc.diff
 dsh-util-file-operations.diff
 dsh-client-ui-settings-general.diff

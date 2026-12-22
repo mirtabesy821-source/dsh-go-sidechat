@@ -1,0 +1,12 @@
+# Ephemeral sidechat sessions: keep the log in memory by skipping the persistence create handle,
+# so the JSONL backend never sees a writer and no artifact is materialized.
+--- a/node_modules/@deepseek-ai/dsh-session-data-persisted/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-session-data-persisted/lib/index.js
+@@ -114,6 +114,7 @@
+ 			validateSessionLog(log.header, log.events, log.inheritedEventCount, "shared-frozen", this.ctx.get("sessions")?.messageProjections);
+ 		}
+ 		const persistence = this.ctx.get("sessionPersistence");
++		if (header.ephemeral === true) return new PersistedSessionData(log, this);
+ 		if (persistence === void 0) return new PersistedSessionData(log, this);
+ 		const handle = await persistence.create(log.header, {
+ 			inheritedEventCount: log.inheritedEventCount,

@@ -2,7 +2,15 @@
 # Session deletion: Forget observations; upstream cache does not consume deletion events (session-deletion-route, live).
 --- a/node_modules/@deepseek-ai/dsh-session-query/lib/index.js
 +++ b/node_modules/@deepseek-ai/dsh-session-query/lib/index.js
-@@ -793,7 +793,11 @@
+@@ -110,6 +110,7 @@
+ 			...formatStatus === void 0 ? {} : { formatStatus }
+ 		});
+ 		for (const session of this._ctx.sessions.list()) {
++			if (session.header.ephemeral === true) continue;
+ 			const durable = records.get(session.id);
+ 			if (durable !== void 0) assertSessionHeadersCompatible(session.header, durable.header);
+ 			records.set(session.id, {
+@@ -793,7 +794,11 @@
  }
  function sessionPredicate(filter) {
  	switch (filter.kind) {
@@ -15,7 +23,7 @@
  		case "cwd": return (record) => filter.values.includes(record.header.cwd ?? null);
  		case "created-at": {
  			const range = validateRange(filter.kind, filter);
-@@ -1115,6 +1119,10 @@
+@@ -1115,6 +1120,10 @@
  	* @param options - cancellation and projection selection for this read.
  	* @returns a caller-owned observation lease.
  	*/
