@@ -28197,6 +28197,56 @@ class L10nJa extends L10n {
   String get autoResumeUntitled => '無題のセッション';
 
   @override
+  String get sideChatAsk => 'Ask about this';
+
+  @override
+  String get sideChatTemporary => 'Temporary chat · discarded on close';
+
+  @override
+  String get sideChatContextLabel => 'Selection context';
+
+  @override
+  String get sideChatContextAttached => 'Selection context attached';
+
+  @override
+  String get sideChatInputHint => 'Ask about the selected passage…';
+
+  @override
+  String get sideChatHostUnsupported =>
+      'This host version does not support temporary follow-ups. Update DSH Go/engine on the host.';
+
+  @override
+  String get sideChatUnavailable => 'Not connected to a host. Try again shortly.';
+
+  @override
+  String get sideChatStartFailed => 'Could not start the temporary chat';
+
+  @override
+  String get sideChatSendFailed => 'Failed to send';
+
+  @override
+  String get sideChatNotReady => 'The temporary chat is not ready yet. Try again shortly.';
+
+  @override
+  String get sideChatEmptyHint =>
+      'Type below. Only this conversation and the attached selection context are used for this temporary follow-up.';
+
+  @override
+  String get sideChatClosing => 'Closing temporary chat…';
+
+  @override
+  String get sideChatExpandContext => 'Expand selection context';
+
+  @override
+  String get sideChatCollapseContext => 'Collapse selection context';
+
+  @override
+  String get sideChatStarting => 'Preparing temporary chat…';
+
+  @override
+  String get sideChatThinking => 'Responding…';
+
+  @override
   String get slimTitle => 'シンプルモード';
 
   @override

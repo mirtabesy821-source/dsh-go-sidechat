@@ -51407,6 +51407,102 @@ abstract class L10n {
   /// **'未命名会话'**
   String get autoResumeUntitled;
 
+  /// No description provided for @sideChatAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'追问这段'**
+  String get sideChatAsk;
+
+  /// No description provided for @sideChatTemporary.
+  ///
+  /// In zh, this message translates to:
+  /// **'临时会话 · 关闭即丢弃'**
+  String get sideChatTemporary;
+
+  /// No description provided for @sideChatContextLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'选区上下文'**
+  String get sideChatContextLabel;
+
+  /// No description provided for @sideChatContextAttached.
+  ///
+  /// In zh, this message translates to:
+  /// **'已附带选区上下文'**
+  String get sideChatContextAttached;
+
+  /// No description provided for @sideChatInputHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'就选中的内容提问…'**
+  String get sideChatInputHint;
+
+  /// No description provided for @sideChatHostUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前主机版本不支持临时追问，请升级主机端的 DSH Go/引擎'**
+  String get sideChatHostUnsupported;
+
+  /// No description provided for @sideChatUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法连接到主机，请稍后再试'**
+  String get sideChatUnavailable;
+
+  /// No description provided for @sideChatStartFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法开始临时追问'**
+  String get sideChatStartFailed;
+
+  /// No description provided for @sideChatSendFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送失败'**
+  String get sideChatSendFailed;
+
+  /// No description provided for @sideChatNotReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'临时会话尚未就绪，请稍后再试'**
+  String get sideChatNotReady;
+
+  /// No description provided for @sideChatEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在下方输入问题，只有这段内容和附带的选区上下文会用于这次临时追问。'**
+  String get sideChatEmptyHint;
+
+  /// No description provided for @sideChatClosing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在关闭临时会话…'**
+  String get sideChatClosing;
+
+  /// No description provided for @sideChatExpandContext.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开选区上下文'**
+  String get sideChatExpandContext;
+
+  /// No description provided for @sideChatCollapseContext.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起选区上下文'**
+  String get sideChatCollapseContext;
+
+  /// No description provided for @sideChatStarting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在准备临时会话…'**
+  String get sideChatStarting;
+
+  /// No description provided for @sideChatThinking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在回应…'**
+  String get sideChatThinking;
+
   /// No description provided for @slimTitle.
   ///
   /// In zh, this message translates to:

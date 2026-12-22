@@ -28102,6 +28102,54 @@ class L10nZh extends L10n {
   String get autoResumeUntitled => '未命名会话';
 
   @override
+  String get sideChatAsk => '追问这段';
+
+  @override
+  String get sideChatTemporary => '临时会话 · 关闭即丢弃';
+
+  @override
+  String get sideChatContextLabel => '选区上下文';
+
+  @override
+  String get sideChatContextAttached => '已附带选区上下文';
+
+  @override
+  String get sideChatInputHint => '就选中的内容提问…';
+
+  @override
+  String get sideChatHostUnsupported => '当前主机版本不支持临时追问，请升级主机端的 DSH Go/引擎';
+
+  @override
+  String get sideChatUnavailable => '无法连接到主机，请稍后再试';
+
+  @override
+  String get sideChatStartFailed => '无法开始临时追问';
+
+  @override
+  String get sideChatSendFailed => '发送失败';
+
+  @override
+  String get sideChatNotReady => '临时会话尚未就绪，请稍后再试';
+
+  @override
+  String get sideChatEmptyHint => '在下方输入问题，只有这段内容和附带的选区上下文会用于这次临时追问。';
+
+  @override
+  String get sideChatClosing => '正在关闭临时会话…';
+
+  @override
+  String get sideChatExpandContext => '展开选区上下文';
+
+  @override
+  String get sideChatCollapseContext => '收起选区上下文';
+
+  @override
+  String get sideChatStarting => '正在准备临时会话…';
+
+  @override
+  String get sideChatThinking => '正在回应…';
+
+  @override
   String get slimTitle => '精简模式';
 
   @override
