@@ -32,7 +32,7 @@ class CompanionSessionPeer extends DshClient {
   final cancelledSessions = <String>[];
   final cancelled = Completer<void>();
   @override
-  Future<void> cancel(String sessionId) async {
+  Future<void> cancel(String sessionId, {bool dispose = false}) async {
     cancelledSessions.add(sessionId);
     if (!cancelled.isCompleted) cancelled.complete();
   }

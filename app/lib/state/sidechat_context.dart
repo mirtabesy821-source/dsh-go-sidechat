@@ -42,7 +42,7 @@ class SideChatSelection {
   final String messageId;
   final int? seq;
 
-  /// 'm<turn>.<step>' for an assistant item when known.
+  /// `m<turn>.<step>` for an assistant item when known.
   final String? rowKey;
   final SideChatRole role;
 
@@ -151,6 +151,7 @@ SideChatContext assembleSideChatContext({
 String buildSideChatPrompt(SideChatContext context, String question) {
   final out = StringBuffer()
     ..writeln('这是用户的临时追问，只针对选中的片段解释，必要时引用给出的上下文。')
+    ..writeln('这是纯解释对话，不要调用任何工具或修改文件，只根据给出的上下文回答。')
     ..writeln()
     ..writeln('【选中的片段】')
     ..writeln(context.selected)
@@ -346,6 +347,6 @@ bool _isDisplayMathStart(String trimmed) => trimmed.startsWith('\$\$') || trimme
   final tail = budget - head;
   final omitted = runes.length - head - tail;
   final clipped =
-      String.fromCharCodes(runes.take(head)) + '\n…（中间省略 ' + omitted.toString() + ' 字符）…\n' + String.fromCharCodes(runes.skip(runes.length - tail));
+      '${String.fromCharCodes(runes.take(head))}\n…（中间省略 $omitted 字符）…\n${String.fromCharCodes(runes.skip(runes.length - tail))}';
   return (text: clipped, truncated: true);
 }

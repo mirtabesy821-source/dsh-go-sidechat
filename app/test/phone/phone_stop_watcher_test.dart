@@ -23,7 +23,7 @@ class _Client extends DshClient {
   ];
 
   @override
-  Future<void> cancel(String sessionId) async => cancelled.add(sessionId);
+  Future<void> cancel(String sessionId, {bool dispose = false}) async => cancelled.add(sessionId);
 }
 
 class _Local extends LocalConnectionController {

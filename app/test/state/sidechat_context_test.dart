@@ -84,12 +84,11 @@ $$
     final ctx = assembleSideChatContext(selection: _pick(selected, message), items: const []);
     expect(ctx.paragraphFellBack, isFalse);
     expect(ctx.paragraph, contains('归一化条件为'));
-    expect(ctx.paragraph, contains('归一化条件为'));
     expect(ctx.paragraph, contains(r'\int |\psi|^2\,dx = 1'));
   });
 
   test('a selection with a lost bold marker still finds its paragraph by prose', () {
-    const message = '开头一段。\n\n**归一化条件为**下面的公式给出概率。\n\n' + r'$$\int |\psi|^2 = 1$$' + '\n\n结尾。';
+    const message = '开头一段。\n\n**归一化条件为**下面的公式给出概率。\n\n' r'$$\int |\psi|^2 = 1$$' '\n\n结尾。';
     const selected = '归一化条件为下面的公式给出概率。';
     final ctx = assembleSideChatContext(selection: _pick(selected, message), items: const []);
     expect(ctx.paragraphFellBack, isFalse);
@@ -149,7 +148,7 @@ $$
 
   test('long answers keep head and tail, mark the omission, and keep the selection', () {
     final middle = List.generate(4000, (i) => '中$i').join();
-    final message = '开头标记' + middle + '结尾标记';
+    final message = '开头标记$middle结尾标记';
     final ctx = assembleSideChatContext(selection: _pick('开头标记', message), items: const [], answerBudget: 200);
     expect(ctx.answerTruncated, isTrue);
     expect(ctx.answer, startsWith('开头标记'));
