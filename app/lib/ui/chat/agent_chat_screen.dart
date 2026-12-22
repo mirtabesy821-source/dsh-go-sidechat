@@ -31,10 +31,13 @@ import '../../state/connection_state.dart';
 import '../../state/draft_store.dart';
 import '../../state/hosts_state.dart' show activeHostProvider, hostLabel;
 import '../../state/mention_state.dart';
+import '../../state/models_state.dart';
 import '../../state/plugins_state.dart';
 import '../../state/run_activity.dart';
 import '../../state/session_search.dart' show folderLabel;
 import '../../state/settings_state.dart';
+import '../../state/sidechat_context.dart';
+import '../../state/sidechat_store.dart';
 import '../../state/voice_state.dart';
 import '../../ui_config/ui_config_model.dart';
 import '../../ui_config/ui_config_state.dart';
@@ -59,7 +62,8 @@ import '../remote/agent_settings_page.dart';
 import '../remote/agent_sign_in_page.dart';
 import '../remote/channels/agent_channel_sheet.dart';
 import '../remote/channels/channel_bits.dart' show agentHasChannels;
-import '../session/agent_conversation_panel.dart' show AgentConversationPanel, openAgentDetail;
+import '../session/agent_conversation_panel.dart'
+    show AgentConversationPanel, agentSideChatSessionKey, openAgentDetail;
 import '../terminal/terminal_open.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
@@ -771,6 +775,19 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     _focus.requestFocus();
   }
 
+  /// 「追问这段」 in an external agent chat (Antigravity, Codex, Claude Code, etc.):
+  /// opens a sidechat draft attached to this agent conversation, answered via
+  /// the connected DSH engine.
+  void _ask(SideChatContext picked) {
+    final view = ref.read(agentChatProvider);
+    final sessionKey = agentSideChatSessionKey(view);
+    final model = ref.read(pendingModelProvider) ?? ref.read(currentModelCatalogProvider)?.defaultSelection;
+    final cwd = view.transcript.cwd ?? view.session?.cwd ?? view.cwd;
+    ref.read(sideChatProvider(sessionKey).notifier).openDraft(picked, initialModel: model, cwd: cwd);
+    ref.read(detailPanelViewProvider.notifier).select(DetailPanelView.sideChat);
+    openAgentDetail(context);
+  }
+
   // ---------------------------------------------------------------------------
   // 斜杠指令
 
@@ -1148,6 +1165,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                             onDismissQuestion: controller.dismissQuestion,
                             onOpenSubagent: _openLane,
                             onQuote: _quote,
+                            onAsk: _ask,
                             onSecondLook: ref.watch(secondLookProvider(view.backendId)).isEmpty
                                 ? null
                                 : () => unawaited(_secondLook(view.backendId)),

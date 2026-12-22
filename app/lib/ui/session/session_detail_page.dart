@@ -302,7 +302,7 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
   Widget _panelBar(BuildContext context, double height, {required DetailPanelView view, required int sideChatCount}) =>
       DetailPanelBar(
         height: height,
-        title: _DetailViewSwitcher(
+        title: DetailViewSwitcher(
           view: view,
           sideChatCount: sideChatCount,
           onChanged: (next) => ref.read(detailPanelViewProvider.notifier).select(next),
@@ -466,7 +466,7 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
     );
 
     final body = view == DetailPanelView.sideChat ? SideChatSidebarView(sessionId: id) : scroll;
-    final switcher = _DetailViewSwitcher(
+    final switcher = DetailViewSwitcher(
       view: view,
       sideChatCount: sideChatCount,
       onChanged: (next) => ref.read(detailPanelViewProvider.notifier).select(next),
@@ -590,8 +590,9 @@ class DetailPanelBar extends StatelessWidget {
   );
 }
 
-class _DetailViewSwitcher extends StatelessWidget {
-  const _DetailViewSwitcher({
+class DetailViewSwitcher extends StatelessWidget {
+  const DetailViewSwitcher({
+    super.key,
     required this.view,
     required this.sideChatCount,
     required this.onChanged,

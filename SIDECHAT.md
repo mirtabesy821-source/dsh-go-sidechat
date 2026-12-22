@@ -10,7 +10,7 @@
 
 ## 适用范围与已知边界
 
-- 覆盖 **DSH 会话栈**的主对话：助手消息（Markdown，含公式/代码块/表格）与用户消息。外部 Agent 栈（Claude Code/Codex/ACP）暂未接入。
+- 覆盖 **DSH 会话栈**（`ChatScreen`）和 **外部 Agent 会话栈**（Antigravity / Codex / Claude Code / ACP 的 `AgentChatScreen`）：助手消息（Markdown，含公式/代码块/表格）与用户消息均支持划词追问，侧边聊天记录分别绑定各自对话持久化保存，统一通过已连接的 DSH 引擎回答。
 - 侧边聊天记录保存在当前设备本地磁盘，不跨设备同步；对包含本仓库补丁的主机（含本机内置引擎）优先使用 `ephemeral: true` 隐身会话。
 - 对未打补丁的官方远程主机（例如 Windows 版 DeepSeek Harness `0.3.0-rc.4` 等），App 会自动回退使用标准 `session/create` 并复用该侧边会话，同时将其从 App 左侧主对话列表与非提醒通知中自动隐藏。
 - Android 优先构建与测试；iOS / 鸿蒙未构建、未验证。

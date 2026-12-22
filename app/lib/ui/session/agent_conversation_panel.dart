@@ -62,11 +62,11 @@ import '../chat/run_info.dart' show formatClock, formatSpan, speedFigure, traces
 import '../chat/turn_summary.dart' show FileChange, sessionChangesOf;
 import '../chat/usage_sheet.dart' show formatPercent, formatTokens;
 import '../chat/widgets/live_clock.dart';
+import '../common/app_sheet.dart' show kSheetGutter;
 import '../common/fade_in.dart';
 import '../features/feature_format.dart' show formatWhen;
 import '../common/list_page_row.dart';
 import '../common/page_hero.dart' show HeroStat;
-import '../common/sheet_title_bar.dart';
 import '../common/side_insets.dart';
 import '../common/status_dot.dart' show StatusTone;
 import '../common/think_glyph.dart';
@@ -88,10 +88,12 @@ import '../terminal/terminal_open.dart';
 import '../workspace/text_prompt.dart' show showTextPrompt;
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+import '../../state/sidechat_store.dart';
 import 'agent_account_card.dart';
 import 'conversation_overview.dart';
 import 'conversation_panel.dart';
 import 'session_detail_page.dart';
+import 'sidechat_sidebar_view.dart';
 
 /// The pane showing; it comes back as it was left (信息 once that one has gone).
 class AgentPaneController extends Notifier<String> {
@@ -294,20 +296,49 @@ class AgentConversationPanel extends ConsumerWidget {
   }
 }
 
+/// Stable storage key attaching sidechat threads to an external agent's
+/// conversation (Antigravity, Codex, Claude Code, ACP, etc.).
+String agentSideChatSessionKey(AgentChatView view) =>
+    view.sessionId != null && view.sessionId!.isNotEmpty
+        ? 'ext:${view.backendId}:${view.sessionId}'
+        : 'ext:${view.backendId}:${view.conversationKey}';
+
 /// 对话详情 beside the chat on a wide window while an external agent's conversation
-/// is open: the column's bar on the chat header's line, then [AgentConversationPanel].
-class AgentDetailPanel extends StatelessWidget {
+/// is open: the column's bar on the chat header's line, then [AgentConversationPanel]
+/// or [SideChatSidebarView].
+class AgentDetailPanel extends ConsumerWidget {
   const AgentDetailPanel({super.key});
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SizedBox(height: MediaQuery.paddingOf(context).top),
-      DetailPanelBar(height: ChatHeader.barHeightOf(context)),
-      const Expanded(child: SafeArea(top: false, left: false, right: false, child: AgentConversationPanel())),
-    ],
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(detailPanelViewProvider);
+    final sideChatKey = ref.watch(agentChatProvider.select(agentSideChatSessionKey));
+    final sideChatCount = ref.watch(sideChatProvider(sideChatKey).select((s) => s.threads.length));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: MediaQuery.paddingOf(context).top),
+        DetailPanelBar(
+          height: ChatHeader.barHeightOf(context),
+          title: DetailViewSwitcher(
+            view: view,
+            sideChatCount: sideChatCount,
+            onChanged: (next) => ref.read(detailPanelViewProvider.notifier).select(next),
+          ),
+        ),
+        Expanded(
+          child: SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            child: view == DetailPanelView.sideChat
+                ? SideChatSidebarView(sessionId: sideChatKey)
+                : const AgentConversationPanel(),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Opens 对话详情 of the agent's conversation in the window's form, as
@@ -315,7 +346,10 @@ class AgentDetailPanel extends StatelessWidget {
 /// and it already shows), the sheet, or a page. [pane] picks the pane first.
 void openAgentDetail(BuildContext context, {String? pane, bool toggle = false}) {
   final container = ProviderScope.containerOf(context, listen: false);
-  if (pane != null) container.read(agentPaneProvider.notifier).select(pane);
+  if (pane != null) {
+    container.read(detailPanelViewProvider.notifier).select(DetailPanelView.details);
+    container.read(agentPaneProvider.notifier).select(pane);
+  }
   final prefs = container.read(layoutPrefsProvider);
   final layout =
       AdaptiveChrome.layoutOf(context) ??
@@ -341,84 +375,104 @@ void openAgentDetail(BuildContext context, {String? pane, bool toggle = false}) 
   }
 }
 
-/// 对话详情 on a phone: SessionDetailPage's bar (‹, the name), then
-/// [AgentConversationPanel]; what takes you back to the chat closes it.
-class AgentDetailPage extends StatelessWidget {
+/// 对话详情 on a phone: SessionDetailPage's bar (‹, the switcher), then
+/// [AgentConversationPanel] or [SideChatSidebarView]; what takes you back to
+/// the chat closes it.
+class AgentDetailPage extends ConsumerWidget {
   const AgentDetailPage({super.key});
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: dshSystemOverlay(Theme.of(context).brightness),
-    child: AppBackdrop(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SideSafeArea(
-          child: SafeArea(
-            left: false,
-            right: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: 56,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      children: [
-                        GlassIconButton(
-                          icon: AppIcons.back,
-                          tooltip: context.l10n.commonBack,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Semantics(
-                            header: true,
-                            child: Text(
-                              context.l10n.hubSessionDetails,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(detailPanelViewProvider);
+    final sideChatKey = ref.watch(agentChatProvider.select(agentSideChatSessionKey));
+    final sideChatCount = ref.watch(sideChatProvider(sideChatKey).select((s) => s.threads.length));
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: dshSystemOverlay(Theme.of(context).brightness),
+      child: AppBackdrop(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SideSafeArea(
+            child: SafeArea(
+              left: false,
+              right: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: 56,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          GlassIconButton(
+                            icon: AppIcons.back,
+                            tooltip: context.l10n.commonBack,
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: DetailViewSwitcher(
+                              view: view,
+                              sideChatCount: sideChatCount,
+                              onChanged: (next) => ref.read(detailPanelViewProvider.notifier).select(next),
                             ),
                           ),
-                        ),
-                        // Mirrors the back key: the title stays centred.
-                        const SizedBox(width: 8 + 44),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: ConversationPanelClose(
-                    onClose: () => Navigator.of(context).maybePop(),
-                    child: const AgentConversationPanel(),
+                  Expanded(
+                    child: view == DetailPanelView.sideChat
+                        ? SideChatSidebarView(sessionId: sideChatKey)
+                        : ConversationPanelClose(
+                            onClose: () => Navigator.of(context).maybePop(),
+                            child: const AgentConversationPanel(),
+                          ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// 对话详情 in the medium window's sheet: its title (which drags it), then the panel.
-class _AgentDetailSheet extends StatelessWidget {
+/// 对话详情 in the medium window's sheet: its title switcher (which drags it),
+/// then the panel or sidechat view.
+class _AgentDetailSheet extends ConsumerWidget {
   const _AgentDetailSheet();
 
   @override
-  Widget build(BuildContext context) {
-    final title = SheetTitleBar(context.l10n.hubSessionDetails);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(detailPanelViewProvider);
+    final sideChatKey = ref.watch(agentChatProvider.select(agentSideChatSessionKey));
+    final sideChatCount = ref.watch(sideChatProvider(sideChatKey).select((s) => s.threads.length));
+    final title = Padding(
+      padding: const EdgeInsets.fromLTRB(kSheetGutter, 8, 12, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: DetailViewSwitcher(
+              view: view,
+              sideChatCount: sideChatCount,
+              onChanged: (next) => ref.read(detailPanelViewProvider.notifier).select(next),
+            ),
+          ),
+        ],
+      ),
+    );
     return Column(
       children: [
         DetailSheetScope.maybeOf(context)?.dragArea(title) ?? title,
         Expanded(
-          child: ConversationPanelClose(
-            onClose: () => Navigator.of(context).maybePop(),
-            child: const AgentConversationPanel(),
-          ),
+          child: view == DetailPanelView.sideChat
+              ? SideChatSidebarView(sessionId: sideChatKey)
+              : ConversationPanelClose(
+                  onClose: () => Navigator.of(context).maybePop(),
+                  child: const AgentConversationPanel(),
+                ),
         ),
       ],
     );

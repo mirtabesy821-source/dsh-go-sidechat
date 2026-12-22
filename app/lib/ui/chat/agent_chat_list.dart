@@ -8,6 +8,7 @@ import '../../state/agent_backend_state.dart';
 import '../../state/attachments.dart' show splitUploadedFiles;
 import '../../state/chat_state.dart' show CommandNotice, PendingPrompt, SendMode;
 import '../../state/settings_state.dart';
+import '../../state/sidechat_context.dart';
 import '../common/bleed.dart';
 import '../features/feature_format.dart' show formatWhen;
 import '../plugins/native/native_message_scope.dart';
@@ -51,6 +52,7 @@ class AgentChatList extends ConsumerStatefulWidget {
     this.onDismissQuestion,
     this.onOpenSubagent,
     this.onQuote,
+    this.onAsk,
     this.onSecondLook,
     this.onOpenTurn,
     this.toTop,
@@ -81,6 +83,9 @@ class AgentChatList extends ConsumerStatefulWidget {
 
   /// 「引用」 on a message: the passage above the composer, as DSH's.
   final ValueChanged<String>? onQuote;
+
+  /// 「追问这段」: assembled selection context for opening the sidechat view.
+  final ValueChanged<SideChatContext>? onAsk;
 
   /// 「叫别的 Agent 看看」, for the last reply.
   final VoidCallback? onSecondLook;
@@ -335,6 +340,21 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
             : item,
         showActions: showActions,
         onQuote: widget.readOnly ? null : widget.onQuote,
+        onAsk: widget.readOnly || widget.onAsk == null
+            ? null
+            : (selected) => widget.onAsk!(
+                assembleSideChatContext(
+                  selection: SideChatSelection(
+                    selectedText: selected,
+                    messageText: item.text,
+                    messageId: item.id,
+                    seq: item.seq,
+                    rowKey: item.rowKey,
+                    streaming: item.streaming,
+                  ),
+                  items: widget.items,
+                ),
+              ),
         onSecondLook:
             widget.readOnly || widget.running || !identical(widget.items.whereType<AssistantChatItem>().lastOrNull, item)
             ? null
@@ -362,6 +382,20 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
         text: text,
         attachments: _sentAttachments('u${item.seq}', files),
         onQuote: widget.readOnly ? null : widget.onQuote,
+        onAsk: widget.readOnly || widget.onAsk == null
+            ? null
+            : (selected) => widget.onAsk!(
+                assembleSideChatContext(
+                  selection: SideChatSelection(
+                    selectedText: selected,
+                    messageText: text,
+                    messageId: item.key,
+                    seq: item.seq,
+                    role: SideChatRole.user,
+                  ),
+                  items: widget.items,
+                ),
+              ),
         onTap: () => _toggleStamp(key),
         stamp: MessageStampLine(id: key, open: _stamp, label: () => formatWhen(item.time), end: true),
       ),
