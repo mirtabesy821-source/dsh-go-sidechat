@@ -15,6 +15,7 @@ import '../../../desktop/platform.dart';
 import '../../../desktop/ui/right_click.dart';
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
+import '../../../l10n/sidechat_l10n.dart';
 import '../../speech/speech_ui.dart';
 import '../../theme/theme.dart';
 import '../secret_mask.dart';
@@ -34,6 +35,7 @@ class MessageSelection extends StatefulWidget {
     required this.text,
     required this.child,
     this.onQuote,
+    this.onAsk,
     this.onEdit,
     this.onMore,
     this.onTap,
@@ -47,6 +49,10 @@ class MessageSelection extends StatefulWidget {
 
   final Widget child;
   final ValueChanged<String>? onQuote;
+
+  /// 「追问这段」: opens a temporary side chat with [selected]; enables the
+  /// built-in toolbar item when non-null.
+  final ValueChanged<String>? onAsk;
   final VoidCallback? onEdit;
   final VoidCallback? onMore;
 
@@ -136,6 +142,7 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
     final selected = _selected;
     final some = selected.trim().isNotEmpty;
     final onQuote = widget.onQuote;
+    final onAsk = widget.onAsk;
     final onEdit = widget.onEdit;
     final onMore = widget.onMore;
     final more = onMore == null
@@ -158,6 +165,14 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
           },
         ),
       ?item(ContextMenuButtonType.copy),
+      if (some && onAsk != null)
+        ContextMenuButtonItem(
+          label: context.l10n.sideChatAsk,
+          onPressed: () {
+            region.clearSelection();
+            onAsk(selected);
+          },
+        ),
       if (some && onQuote != null)
         ContextMenuButtonItem(
           label: MessageAction.quote.label,
