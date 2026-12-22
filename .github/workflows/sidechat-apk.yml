@@ -10,13 +10,52 @@ on:
         description: 'Build with package suffix .test so it installs beside official DSH Go'
         type: boolean
         default: true
+      publish_release:
+        description: 'Also publish the APK directly to a GitHub Release (v<build_name>)'
+        type: boolean
+        default: false
+      release_from_run_id:
+        description: 'Skip building and publish existing dsh-go-sidechat-apk artifact from this run ID'
+        type: string
+        default: ''
 permissions:
-  contents: read
+  contents: write
+  actions: read
 env:
   FLUTTER_VERSION: 3.47.7
   DSH_MAVEN_MIRRORS: 0
 jobs:
+  publish_existing:
+    if: ${{ inputs.release_from_run_id != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Download existing APK artifact and publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.release_from_run_id }}
+          TAG: v${{ inputs.build_name }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n dsh-go-sidechat-apk -D dist
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          sha="$(awk '{print $1}' dist/SHA256SUMS.txt)"
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/dsh-go-sidechat-arm64.apk dist/SHA256SUMS.txt --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/dsh-go-sidechat-arm64.apk dist/SHA256SUMS.txt \
+              -R "$GITHUB_REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --title "DSH Go Sidechat $TAG" \
+              --notes "arm64 并存测试包 (\`io.github.ccch1mneyyy.dsh_app.test\`)，可直接下载 \`dsh-go-sidechat-arm64.apk\` 安装。
+
+          SHA256: \`$sha\`
+          Source run: \`$RUN_ID\`"
+          fi
   apk:
+    if: ${{ inputs.release_from_run_id == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -102,3 +141,23 @@ jobs:
             dist/SHA256SUMS.txt
           retention-days: 30
           if-no-files-found: error
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ inputs.build_name }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          sha="$(awk '{print $1}' dist/SHA256SUMS.txt)"
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/dsh-go-sidechat-arm64.apk dist/SHA256SUMS.txt --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/dsh-go-sidechat-arm64.apk dist/SHA256SUMS.txt \
+              -R "$GITHUB_REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --title "DSH Go Sidechat $TAG" \
+              --notes "arm64 并存测试包 (\`io.github.ccch1mneyyy.dsh_app.test\`)，可直接下载 \`dsh-go-sidechat-arm64.apk\` 安装。
+
+          SHA256: \`$sha\`"
+          fi
