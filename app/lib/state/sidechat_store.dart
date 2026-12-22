@@ -315,14 +315,44 @@ class SideChatController extends Notifier<SideChatSessionState> {
   late Future<void> _loadFuture;
   final _hosts = <String, _LiveHost>{};
   final _subs = <String, ProviderSubscription<ChatState>>{};
+  bool _sendLocked = false;
   int _counter = 0;
 
   @override
   SideChatSessionState build() {
     _store = ref.read(sideChatStoreProvider);
     _loadFuture = _load();
+    ref.listen<AsyncValue<HostConnection?>>(activeConnectionProvider, (prev, next) {
+      final prevClient = prev?.value?.client;
+      final nextClient = next.value?.client;
+      if (!identical(prevClient, nextClient)) _onConnectionChanged(nextClient);
+    });
     ref.onDispose(_cleanupAll);
     return const SideChatSessionState();
+  }
+
+  void _onConnectionChanged(DshClient? nextClient) {
+    final staleIds = [
+      for (final entry in _hosts.entries)
+        if (!identical(entry.value.client, nextClient)) entry.key,
+    ];
+    for (final id in staleIds) {
+      _subs.remove(id)?.close();
+      final live = _hosts.remove(id);
+      if (live != null) unawaited(_disposeHostQuietly(live.client, live.hostSessionId));
+    }
+    if (state.checking || state.sending || state.stopping) {
+      final busy = state.busyThreadId;
+      if (busy == null || staleIds.contains(busy) || nextClient == null) {
+        state = state.copyWith(
+          checking: false,
+          sending: false,
+          stopping: false,
+          clearBusyThread: true,
+          streamingText: '',
+        );
+      }
+    }
   }
 
   Future<void> _load() async {
@@ -392,12 +422,15 @@ class SideChatController extends Notifier<SideChatSessionState> {
       unawaited(_disposeHostQuietly(live.client, live.hostSessionId));
     }
     final nextThreads = [for (final t in state.threads) if (t.id != threadId) t];
+    final wasBusy = state.busyThreadId == threadId;
     state = state.copyWith(
       threads: nextThreads,
       clearActiveThread: state.activeThreadId == threadId,
-      clearBusyThread: state.busyThreadId == threadId,
-      streamingText: state.busyThreadId == threadId ? '' : state.streamingText,
-      sending: state.busyThreadId == threadId ? false : state.sending,
+      clearBusyThread: wasBusy,
+      streamingText: wasBusy ? '' : state.streamingText,
+      checking: wasBusy ? false : state.checking,
+      sending: wasBusy ? false : state.sending,
+      stopping: wasBusy ? false : state.stopping,
       clearError: true,
     );
     await _store.save(mainSessionId, nextThreads);
@@ -416,13 +449,24 @@ class SideChatController extends Notifier<SideChatSessionState> {
     await _store.save(mainSessionId, state.threads);
     final live = _hosts[thread.id];
     if (live != null && live.appliedModel != selection) {
+      // Keep the autoDispose ChatController alive across the async setModel call
+      // if no streaming subscription is currently active for this thread.
+      final tempSub = _subs.containsKey(thread.id) ? null : ref.listen<ChatState>(chatProvider(live.hostSessionId), (_, _) {});
       try {
         final ok = await ref.read(chatProvider(live.hostSessionId).notifier).setModel(selection);
-        if (ok) live.appliedModel = selection;
+        if (!ref.mounted) return;
+        if (ok) {
+          live.appliedModel = selection;
+        } else {
+          final failure = ref.read(chatProvider(live.hostSessionId)).error ?? appL10n.stateChatModelSwitchFailed;
+          state = state.copyWith(error: failure);
+        }
       } catch (e) {
         if (ref.mounted) {
           state = state.copyWith(error: chatErrorText(e, action: appL10n.stateChatModelSwitchFailed));
         }
+      } finally {
+        tempSub?.close();
       }
     }
   }
@@ -436,113 +480,129 @@ class SideChatController extends Notifier<SideChatSessionState> {
     state = state.copyWith(threads: next);
   }
 
-  Future<void> sendMessage(String rawText) async {
+  /// True when a new message can be accepted synchronously right now.
+  bool get canAcceptSend => !_sendLocked && !state.sending && !state.checking;
+
+  /// Returns true if the message was accepted and queued for sending.
+  Future<bool> sendMessage(String rawText) async {
     final typed = rawText.trim();
-    if (typed.isEmpty || state.sending || state.checking) return;
-    await _loadFuture;
-    if (!ref.mounted) return;
-
-    final now = DateTime.now();
-    SideChatThread thread;
-    final draft = state.draft;
-    final isNew = state.activeThreadId == null && draft != null;
-    if (isNew) {
-      thread = SideChatThread(
-        id: _nextId('sc'),
-        mainSessionId: mainSessionId,
-        context: draft.context,
-        messages: [SideChatMessage(id: _nextId('m'), role: SideChatRole.user, text: typed, createdAt: now)],
-        createdAt: now,
-        updatedAt: now,
-        model: draft.model,
-        cwd: draft.cwd,
-      );
-      _replaceThread(thread);
-      state = state.copyWith(activeThreadId: thread.id, clearDraft: true, clearError: true);
-    } else {
-      final current = state.activeThread;
-      if (current == null) return;
-      thread = current.copyWith(
-        messages: [
-          ...current.messages,
-          SideChatMessage(id: _nextId('m'), role: SideChatRole.user, text: typed, createdAt: now),
-        ],
-        updatedAt: now,
-      );
-      _replaceThread(thread);
-      state = state.copyWith(clearError: true);
-    }
-
-    // Persist the user message immediately so it survives restarts even if the
-    // request fails or is interrupted.
-    await _store.save(mainSessionId, state.threads);
-    if (!ref.mounted) return;
-
-    final conn = ref.read(activeConnectionProvider).value;
-    final client = conn != null && conn.hasDsh ? conn.client : null;
-    if (client == null) {
-      state = state.copyWith(error: appL10n.sideChatUnavailable);
-      return;
-    }
-
-    state = state.copyWith(checking: true, busyThreadId: thread.id, streamingText: '');
-    _LiveHost? live;
+    if (typed.isEmpty || !canAcceptSend) return false;
+    _sendLocked = true;
     try {
-      live = await _ensureHost(client, thread);
-      if (!ref.mounted || live == null) return;
+      await _loadFuture;
+      if (!ref.mounted) return false;
 
-      final chat = ref.read(chatProvider(live.hostSessionId).notifier);
-      chat.dismissError();
-      final ready = await chat.waitForSync(isCurrent: () => ref.mounted && _hosts[thread.id] == live);
-      if (!ref.mounted || _hosts[thread.id] != live) return;
-      if (!ready) {
-        final s = ref.read(chatProvider(live.hostSessionId));
+      final now = DateTime.now();
+      SideChatThread thread;
+      final draft = state.draft;
+      final isNew = state.activeThreadId == null && draft != null;
+      if (isNew) {
+        thread = SideChatThread(
+          id: _nextId('sc'),
+          mainSessionId: mainSessionId,
+          context: draft.context,
+          messages: [SideChatMessage(id: _nextId('m'), role: SideChatRole.user, text: typed, createdAt: now)],
+          createdAt: now,
+          updatedAt: now,
+          model: draft.model,
+          cwd: draft.cwd,
+        );
+        _replaceThread(thread);
+        state = state.copyWith(activeThreadId: thread.id, clearDraft: true, clearError: true);
+      } else {
+        final current = state.activeThread;
+        if (current == null) return false;
+        thread = current.copyWith(
+          messages: [
+            ...current.messages,
+            SideChatMessage(id: _nextId('m'), role: SideChatRole.user, text: typed, createdAt: now),
+          ],
+          updatedAt: now,
+        );
+        _replaceThread(thread);
+        state = state.copyWith(clearError: true);
+      }
+
+      // Persist the user message immediately so it survives restarts even if the
+      // request fails or is interrupted.
+      await _store.save(mainSessionId, state.threads);
+      if (!ref.mounted) return true;
+
+      final conn = ref.read(activeConnectionProvider).value;
+      final client = conn != null && conn.hasDsh ? conn.client : null;
+      if (client == null) {
+        state = state.copyWith(error: appL10n.sideChatUnavailable);
+        return true;
+      }
+
+      state = state.copyWith(checking: true, busyThreadId: thread.id, streamingText: '');
+      _LiveHost? live;
+      try {
+        live = await _ensureHost(client, thread);
+        if (!ref.mounted || live == null) return true;
+
+        final chat = ref.read(chatProvider(live.hostSessionId).notifier);
+        chat.dismissError();
+        final ready = await chat.waitForSync(isCurrent: () => ref.mounted && _hosts[thread.id] == live);
+        if (!ref.mounted || _hosts[thread.id] != live) return true;
+        if (!ready) {
+          final s = ref.read(chatProvider(live.hostSessionId));
+          _subs.remove(thread.id)?.close();
+          state = state.copyWith(
+            checking: false,
+            sending: false,
+            clearBusyThread: true,
+            error: s.error ?? s.notice ?? appL10n.sideChatNotReady,
+          );
+          return true;
+        }
+
+        // Compute prior messages excluding the user message we just appended.
+        final prior = thread.messages.length > 1
+            ? [
+                for (final m in thread.messages.sublist(0, thread.messages.length - 1))
+                  (role: m.role, text: m.text),
+              ]
+            : const <({SideChatRole role, String text})>[];
+
+        final prompt = live.hasPriorPrompt
+            ? typed
+            : prior.isEmpty
+            ? buildSideChatPrompt(thread.context, typed)
+            : buildSideChatResumePrompt(thread.context, prior, typed);
+
+        final beforeCount = ref.read(chatProvider(live.hostSessionId)).items.length;
+        final beforeLastKey = ref.read(chatProvider(live.hostSessionId)).items.lastOrNull?.key;
+        _watchTurn(thread.id, live.hostSessionId, beforeCount: beforeCount, beforeLastKey: beforeLastKey);
+
+        state = state.copyWith(checking: false, sending: true);
+        await client.prompt(live.hostSessionId, prompt, mode: PromptMode.queue);
+        if (_hosts[thread.id] == live) live.hasPriorPrompt = true;
+      } catch (e) {
+        _subs.remove(thread.id)?.close();
+        if (!ref.mounted) return true;
         state = state.copyWith(
           checking: false,
           sending: false,
-          clearBusyThread: true,
-          error: s.error ?? s.notice ?? appL10n.sideChatNotReady,
+          clearBusyThread: state.busyThreadId == thread.id,
+          streamingText: '',
+          error: chatErrorText(e, action: appL10n.sideChatSendFailed),
         );
-        return;
       }
-
-      // Compute prior messages excluding the user message we just appended.
-      final prior = thread.messages.length > 1
-          ? [
-              for (final m in thread.messages.sublist(0, thread.messages.length - 1))
-                (role: m.role, text: m.text),
-            ]
-          : const <({SideChatRole role, String text})>[];
-
-      final prompt = live.hasPriorPrompt
-          ? typed
-          : prior.isEmpty
-          ? buildSideChatPrompt(thread.context, typed)
-          : buildSideChatResumePrompt(thread.context, prior, typed);
-
-      final beforeCount = ref.read(chatProvider(live.hostSessionId)).items.length;
-      final beforeLastKey = ref.read(chatProvider(live.hostSessionId)).items.lastOrNull?.key;
-      _watchTurn(thread.id, live.hostSessionId, beforeCount: beforeCount, beforeLastKey: beforeLastKey);
-
-      state = state.copyWith(checking: false, sending: true);
-      await client.prompt(live.hostSessionId, prompt, mode: PromptMode.queue);
-      live.hasPriorPrompt = true;
-    } catch (e) {
-      _subs.remove(thread.id)?.close();
-      if (!ref.mounted) return;
-      state = state.copyWith(
-        checking: false,
-        sending: false,
-        clearBusyThread: true,
-        streamingText: '',
-        error: chatErrorText(e, action: appL10n.sideChatSendFailed),
-      );
+      return true;
+    } finally {
+      _sendLocked = false;
     }
   }
 
   Future<_LiveHost?> _ensureHost(DshClient client, SideChatThread thread) async {
     final existing = _hosts[thread.id];
-    if (existing != null && identical(existing.client, client)) return existing;
+    if (existing != null && identical(existing.client, client)) {
+      // Re-attach a listener before waitForSync so an autoDispose ChatController
+      // (disposed after 60s idle) cannot be collected during follow-up setup.
+      _subs[thread.id] ??= ref.listen<ChatState>(chatProvider(existing.hostSessionId), (_, _) {});
+      return existing;
+    }
     if (existing != null) {
       _hosts.remove(thread.id);
       _subs.remove(thread.id)?.close();

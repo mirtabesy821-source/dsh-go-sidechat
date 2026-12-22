@@ -50,20 +50,21 @@ class SideChatSidebarView extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, SideChatController controller, SideChatThread thread) async {
+    final l10n = context.l10n;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('删除侧边聊天记录'),
-        content: Text('确定删除「${thread.title}」吗？删除后无法恢复。'),
+        title: Text(l10n.sideChatDeleteTitle),
+        content: Text(l10n.sideChatDeleteConfirm(thread.title)),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(context.l10n.commonCancel)),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(l10n.commonCancel)),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(context.l10n.commonDelete),
+            child: Text(l10n.commonDelete),
           ),
         ],
       ),
@@ -94,6 +95,7 @@ class _SideChatListView extends StatelessWidget {
     }
     final colors = DshColors.of(context);
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     if (threads.isEmpty) {
       return Center(
         child: Padding(
@@ -104,12 +106,12 @@ class _SideChatListView extends StatelessWidget {
               Icon(AppIcons.askAi, size: 28, color: colors.textTertiary),
               const SizedBox(height: 10),
               Text(
-                '暂无侧边聊天记录',
+                l10n.sideChatListEmptyTitle,
                 style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 6),
               Text(
-                '在主对话中选中文字或公式，点击「追问这段」，记录会保存在这里。',
+                l10n.sideChatListEmptyHint,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary, height: 1.5),
               ),
@@ -171,14 +173,14 @@ class _SideChatListView extends StatelessWidget {
                         ],
                         const SizedBox(height: 6),
                         Text(
-                          '${thread.messages.length} 条消息 · ${_formatTime(thread.updatedAt)}',
+                          '${l10n.sideChatMessageCount(thread.messages.length)} · ${_formatTime(l10n, thread.updatedAt)}',
                           style: theme.textTheme.labelSmall?.copyWith(color: colors.textTertiary),
                         ),
                       ],
                     ),
                   ),
                   IconButton(
-                    tooltip: context.l10n.commonDelete,
+                    tooltip: l10n.commonDelete,
                     visualDensity: VisualDensity.compact,
                     onPressed: () => onDelete(thread),
                     icon: Icon(AppIcons.delete, size: 18, color: colors.textTertiary),
@@ -192,14 +194,15 @@ class _SideChatListView extends StatelessWidget {
     );
   }
 
-  static String _formatTime(DateTime t) {
+  static String _formatTime(L10n l10n, DateTime t) {
     final now = DateTime.now();
     final hh = t.hour.toString().padLeft(2, '0');
     final mm = t.minute.toString().padLeft(2, '0');
+    final clock = '$hh:$mm';
     if (now.year == t.year && now.month == t.month && now.day == t.day) {
-      return '今天 $hh:$mm';
+      return l10n.sideChatTodayAt(clock);
     }
-    return '${t.month}月${t.day}日 $hh:$mm';
+    return l10n.sideChatDateAt(t.month, t.day, clock);
   }
 }
 
@@ -236,7 +239,7 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
 
   void _send() {
     final text = _input.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || !widget.controller.canAcceptSend) return;
     _input.clear();
     setState(() {});
     unawaited(widget.controller.sendMessage(text));
@@ -252,7 +255,9 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
     final draft = widget.draft;
     final ctx = thread?.context ?? draft?.context;
     final state = widget.state;
-    final isBusy = thread != null && state.busyThreadId == thread.id && (state.checking || state.sending);
+    final anyBusy = state.checking || state.sending;
+    final isBusy = thread != null && state.busyThreadId == thread.id && anyBusy;
+    final otherBusy = anyBusy && !isBusy;
     final model =
         thread?.model ?? draft?.model ?? ref.read(currentModelCatalogProvider)?.defaultSelection;
 
@@ -306,6 +311,14 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
                 text: ctx.selected,
                 expanded: _contextExpanded,
                 onToggle: () => setState(() => _contextExpanded = !_contextExpanded),
+              ),
+            ),
+          if (otherBusy)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+              child: Text(
+                l10n.sideChatAnotherRunning,
+                style: theme.textTheme.labelSmall?.copyWith(color: colors.textTertiary),
               ),
             ),
           if (state.error != null)
@@ -372,7 +385,7 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
                     onChanged: (_) => setState(() {}),
                     style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
                     decoration: InputDecoration(
-                      hintText: thread == null ? l10n.sideChatInputHint : '继续追问…',
+                      hintText: thread == null ? l10n.sideChatInputHint : l10n.sideChatFollowUpHint,
                       isDense: true,
                       filled: true,
                       fillColor: scheme.onSurface.withValues(alpha: 0.06),
@@ -396,7 +409,7 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
                 else
                   IconButton.filled(
                     tooltip: l10n.commonSend,
-                    onPressed: _input.text.trim().isNotEmpty ? _send : null,
+                    onPressed: !anyBusy && _input.text.trim().isNotEmpty ? _send : null,
                     icon: const Icon(AppIcons.send, size: 20),
                   ),
               ],

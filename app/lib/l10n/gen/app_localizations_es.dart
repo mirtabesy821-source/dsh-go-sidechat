@@ -29902,7 +29902,7 @@ class L10nEs extends L10n {
   String get sideChatAsk => 'Ask about this';
 
   @override
-  String get sideChatTemporary => 'Temporary chat · discarded on close';
+  String get sideChatTabTitle => 'Side chat';
 
   @override
   String get sideChatContextLabel => 'Selection context';
@@ -29914,27 +29914,26 @@ class L10nEs extends L10n {
   String get sideChatInputHint => 'Ask about the selected passage…';
 
   @override
+  String get sideChatFollowUpHint => 'Ask a follow-up…';
+
+  @override
   String get sideChatHostUnsupported =>
-      'This host version does not support temporary follow-ups. Update DSH Go/engine on the host.';
+      'This host version does not support side chat. Update DSH Go/engine on the host.';
 
   @override
   String get sideChatUnavailable => 'Not connected to a host. Try again shortly.';
 
   @override
-  String get sideChatStartFailed => 'Could not start the temporary chat';
+  String get sideChatStartFailed => 'Could not start side chat';
 
   @override
   String get sideChatSendFailed => 'Failed to send';
 
   @override
-  String get sideChatNotReady => 'The temporary chat is not ready yet. Try again shortly.';
+  String get sideChatNotReady => 'Side chat is not ready yet. Try again shortly.';
 
   @override
-  String get sideChatEmptyHint =>
-      'Type below. Only this conversation and the attached selection context are used for this temporary follow-up.';
-
-  @override
-  String get sideChatClosing => 'Closing temporary chat…';
+  String get sideChatEmptyHint => 'Type below. The selected passage and its context are attached and saved here.';
 
   @override
   String get sideChatExpandContext => 'Expand selection context';
@@ -29943,10 +29942,43 @@ class L10nEs extends L10n {
   String get sideChatCollapseContext => 'Collapse selection context';
 
   @override
-  String get sideChatStarting => 'Preparing temporary chat…';
+  String get sideChatStarting => 'Preparing side chat…';
 
   @override
   String get sideChatThinking => 'Responding…';
+
+  @override
+  String get sideChatDeleteTitle => 'Delete side chat';
+
+  @override
+  String sideChatDeleteConfirm(String title) {
+    return 'Delete \"$title\"? This cannot be undone.';
+  }
+
+  @override
+  String get sideChatListEmptyTitle => 'No side chats yet';
+
+  @override
+  String get sideChatListEmptyHint =>
+      'Select text or a formula in the main chat and tap \"Ask about this\". Threads stay saved here.';
+
+  @override
+  String sideChatMessageCount(int count) {
+    return '$count messages';
+  }
+
+  @override
+  String sideChatTodayAt(String time) {
+    return 'Today $time';
+  }
+
+  @override
+  String sideChatDateAt(int month, int day, String time) {
+    return '$month/$day $time';
+  }
+
+  @override
+  String get sideChatAnotherRunning => 'Another side chat is still responding…';
 
   @override
   String get slimTitle => 'Modo simple';

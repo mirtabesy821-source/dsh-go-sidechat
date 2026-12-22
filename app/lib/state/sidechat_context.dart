@@ -5,7 +5,7 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/foundation.dart' show immutable;
 
 import '../diagnostics/secret_mask.dart' show maskSecrets;
-import '../ui/chat/render/math_syntax.dart' show normalizeMath;
+import 'math_syntax.dart' show normalizeMath;
 
 /// Longest full answer sent, in characters after masking. A longer answer keeps
 /// its head and tail and says how much was omitted in the middle.

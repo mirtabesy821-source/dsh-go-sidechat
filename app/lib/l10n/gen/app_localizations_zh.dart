@@ -28105,7 +28105,7 @@ class L10nZh extends L10n {
   String get sideChatAsk => '追问这段';
 
   @override
-  String get sideChatTemporary => '临时会话 · 关闭即丢弃';
+  String get sideChatTabTitle => '侧边聊天';
 
   @override
   String get sideChatContextLabel => '选区上下文';
@@ -28117,25 +28117,25 @@ class L10nZh extends L10n {
   String get sideChatInputHint => '就选中的内容提问…';
 
   @override
-  String get sideChatHostUnsupported => '当前主机版本不支持临时追问，请升级主机端的 DSH Go/引擎';
+  String get sideChatFollowUpHint => '继续追问…';
+
+  @override
+  String get sideChatHostUnsupported => '当前主机版本不支持侧边聊天，请升级主机端的 DSH Go/引擎';
 
   @override
   String get sideChatUnavailable => '无法连接到主机，请稍后再试';
 
   @override
-  String get sideChatStartFailed => '无法开始临时追问';
+  String get sideChatStartFailed => '无法发起侧边聊天';
 
   @override
   String get sideChatSendFailed => '发送失败';
 
   @override
-  String get sideChatNotReady => '临时会话尚未就绪，请稍后再试';
+  String get sideChatNotReady => '侧边聊天尚未就绪，请稍后再试';
 
   @override
-  String get sideChatEmptyHint => '在下方输入问题，只有这段内容和附带的选区上下文会用于这次临时追问。';
-
-  @override
-  String get sideChatClosing => '正在关闭临时会话…';
+  String get sideChatEmptyHint => '在下方输入问题，选中的片段和对应上下文会自动附带并保存在这里。';
 
   @override
   String get sideChatExpandContext => '展开选区上下文';
@@ -28144,10 +28144,42 @@ class L10nZh extends L10n {
   String get sideChatCollapseContext => '收起选区上下文';
 
   @override
-  String get sideChatStarting => '正在准备临时会话…';
+  String get sideChatStarting => '正在准备侧边聊天…';
 
   @override
   String get sideChatThinking => '正在回应…';
+
+  @override
+  String get sideChatDeleteTitle => '删除侧边聊天记录';
+
+  @override
+  String sideChatDeleteConfirm(String title) {
+    return '确定删除「$title」吗？删除后无法恢复。';
+  }
+
+  @override
+  String get sideChatListEmptyTitle => '暂无侧边聊天记录';
+
+  @override
+  String get sideChatListEmptyHint => '在主对话中选中文字或公式，点击「追问这段」，记录会保存在这里。';
+
+  @override
+  String sideChatMessageCount(int count) {
+    return '$count 条消息';
+  }
+
+  @override
+  String sideChatTodayAt(String time) {
+    return '今天 $time';
+  }
+
+  @override
+  String sideChatDateAt(int month, int day, String time) {
+    return '$month月$day日 $time';
+  }
+
+  @override
+  String get sideChatAnotherRunning => '另一条侧边聊天正在生成，请稍候…';
 
   @override
   String get slimTitle => '精简模式';

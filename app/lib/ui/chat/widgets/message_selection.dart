@@ -20,12 +20,11 @@ import '../secret_mask.dart';
 
 /// A message's text, selectable where it is: a long-press selects the word
 /// under the finger, the handles drag the range. The toolbar over the
-/// selection offers copy, quote ([onQuote]), share, read aloud, more ([onMore],
-/// the message menu), and select all. Editable prompts put [onEdit] first.
+/// selection keeps copy, 「追问这段」 ([onAsk]), more ([onMore], the message
+/// menu), and plugin [extraActions], omitting OS-injected PROCESS_TEXT actions.
 ///
-/// It copies and shares what is drawn (a masked credential stays
-/// masked; the eye shows it, the menu's 「复制」 takes the original); 朗读
-/// leaves credentials out ([speakableSelection]).
+/// It copies what is drawn (a masked credential stays masked; the eye shows it,
+/// the menu's 「复制」 takes the original).
 class MessageSelection extends StatefulWidget {
   const MessageSelection({
     super.key,
@@ -137,6 +136,16 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
     final selected = _selected;
     final some = selected.trim().isNotEmpty;
     final onAsk = widget.onAsk;
+    final onMore = widget.onMore;
+    final more = onMore == null
+        ? null
+        : ContextMenuButtonItem(
+            label: context.l10n.commonMore,
+            onPressed: () {
+              region.clearSelection();
+              onMore();
+            },
+          );
     return glassSelectionToolbar(context, region.contextMenuAnchors, [
       ?copy,
       if (some && onAsk != null)
@@ -147,6 +156,8 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
             onAsk(selected);
           },
         ),
+      ?more,
+      if (some) ...?widget.extraActions?.call(selected, region.clearSelection),
     ]);
   }
 

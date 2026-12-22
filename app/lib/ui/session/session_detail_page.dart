@@ -285,7 +285,12 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
               ),
             ),
             const SizedBox(width: 8),
-            // Mirrors the back button: the title stays centred.
+            GlassIconButton(
+              icon: AppIcons.askAi,
+              tooltip: context.l10n.sideChatTabTitle,
+              onPressed: () => ref.read(detailPanelViewProvider.notifier).select(DetailPanelView.sideChat),
+            ),
+            const SizedBox(width: 8),
             GlassIconButton(icon: AppIcons.terminal, tooltip: context.l10n.hubTerminal, onPressed: _openTerminal),
           ],
         ),
@@ -479,20 +484,23 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
                 child: view == DetailPanelView.sideChat
                     ? Column(
                         children: [
-                          SizedBox(
-                            height: _pageBarHeight,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
-                              child: Row(
-                                children: [
-                                  GlassIconButton(
-                                    icon: AppIcons.back,
-                                    tooltip: l10n.commonBack,
-                                    onPressed: () => Navigator.of(context).maybePop(),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(child: switcher),
-                                ],
+                          Padding(
+                            padding: EdgeInsets.only(top: padding.top),
+                            child: SizedBox(
+                              height: _pageBarHeight,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                child: Row(
+                                  children: [
+                                    GlassIconButton(
+                                      icon: AppIcons.back,
+                                      tooltip: l10n.commonBack,
+                                      onPressed: () => Navigator.of(context).maybePop(),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: switcher),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -597,22 +605,30 @@ class _DetailViewSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = DshColors.of(context);
-    final sideLabel = sideChatCount > 0 ? '侧边聊天 ($sideChatCount)' : '侧边聊天';
+    final baseLabel = context.l10n.sideChatTabTitle;
+    final sideLabel = sideChatCount > 0 ? '$baseLabel ($sideChatCount)' : baseLabel;
 
-    Widget tab(String label, DetailPanelView target) {
+    Widget tab(String label, DetailPanelView target, {required bool leading}) {
       final active = view == target;
-      return InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => onChanged(target),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: active ? theme.colorScheme.onSurface : colors.textTertiary,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+      return Semantics(
+        button: true,
+        selected: active,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChanged(target),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(leading ? 0 : 6, 4, 6, 4),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: active ? theme.colorScheme.onSurface : colors.textTertiary,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
             ),
           ),
         ),
@@ -624,12 +640,12 @@ class _DetailViewSwitcher extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          tab(context.l10n.hubSessionDetails, DetailPanelView.details),
+          tab(context.l10n.hubSessionDetails, DetailPanelView.details, leading: true),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2),
             child: Text('|', style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary)),
           ),
-          tab(sideLabel, DetailPanelView.sideChat),
+          tab(sideLabel, DetailPanelView.sideChat, leading: false),
         ],
       ),
     );
