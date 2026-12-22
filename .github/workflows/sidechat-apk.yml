@@ -1,0 +1,78 @@
+name: Sidechat APK
+on:
+  workflow_dispatch:
+    inputs:
+      build_name:
+        description: 'Version name (for example 2.2.0-sidechat.1)'
+        type: string
+        default: '2.2.0-sidechat.1'
+      side_by_side:
+        description: 'Build with package suffix .test so it installs beside official DSH Go'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: 3.47.7
+  DSH_MAVEN_MIRRORS: 0
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up Java 17
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Restore runtime download cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: runtime/.cache
+          key: runtime-downloads-v1-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**') }}
+          restore-keys: runtime-downloads-v1-
+      - name: Build arm64 runtime with patches
+        run: bash runtime/build-runtime.sh arm64-v8a
+      - name: Check runtime bundle
+        run: python3 -I tooling/check_runtime_bundle.py arm64
+      - name: Flutter dependencies and Android path
+        working-directory: app
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
+      - name: Build personal arm64 APK
+        env:
+          BUILD_NAME: ${{ inputs.build_name }}
+          SIDE_BY_SIDE: ${{ inputs.side_by_side }}
+        run: |
+          set -euo pipefail
+          args=(--no-companion --build-name "$BUILD_NAME" -f arm64)
+          if [ "$SIDE_BY_SIDE" = "true" ]; then args+=(--side); fi
+          bash tooling/build-apk.sh "${args[@]}"
+      - name: Collect APK and checksum
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/app/outputs/flutter-apk/app-arm64-release.apk dist/dsh-go-sidechat-arm64.apk
+          (cd dist && sha256sum dsh-go-sidechat-arm64.apk > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+          ls -lh dist
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dsh-go-sidechat-apk
+          path: |
+            dist/dsh-go-sidechat-arm64.apk
+            dist/SHA256SUMS.txt
+          retention-days: 30
+          if-no-files-found: error
