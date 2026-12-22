@@ -89,16 +89,17 @@
  			this.publish();
  			this.pump();
  		}
-@@ -342,7 +365,7 @@
+@@ -342,7 +365,8 @@
  			this.pump();
  		}
  		observe(session, event) {
 -			if (session.header.origin === "subagent") return;
++			if (session.header.ephemeral === true) return;
 +			if (session.header.origin === "subagent" || isFixedTaskData(session.readonlyView())) return;
  			if (event.type === "turn/start") {
  				const status = this.items.get(session.id)?.status;
  				if (status === "awaiting-decision" || status === "queued") {
-@@ -361,15 +384,53 @@
+@@ -361,15 +385,53 @@
  				});
  			}
  		}

@@ -368,18 +368,56 @@ class DshClient {
   /// neither, the Host uses the `dsh web` process cwd. [sessionId] adopts or
   /// resumes an existing stored session instead (`session/writer-held` when
   /// another process holds it).
+  ///
+  /// [ephemeral] asks for an in-memory Session: it is never persisted, listed,
+  /// or attached to a workspace, and [cancel] with `dispose: true` releases
+  /// it. It must be minted with a [cwd]; naming [workspaceId] or [sessionId]
+  /// with it fails with `session/ephemeral-options-conflict`. Only send this
+  /// to a Host confirmed by [supportsEphemeralSessions]: an older Host silently
+  /// drops the unknown field and would create an ordinary persisted Session.
   Future<SessionCreated> createSession({
     String? cwd,
     String? workspaceId,
     String? agentPreset,
     String? sessionId,
+    bool ephemeral = false,
   }) async {
     final value = asMapOrEmpty(
       await rpc.call('session/create', {
-        'request': {'workspaceId': ?workspaceId, 'cwd': ?cwd, 'sessionId': ?sessionId, 'agentPreset': ?agentPreset},
+        'request': {
+          'workspaceId': ?workspaceId,
+          'cwd': ?cwd,
+          'sessionId': ?sessionId,
+          'agentPreset': ?agentPreset,
+          if (ephemeral) 'ephemeral': true,
+        },
       }),
     );
     return SessionCreated(asString(value['sessionId']) ?? '', asString(value['agentPreset']));
+  }
+
+  static const _ephemeralProbePrefix = '__dsh_go_ephemeral_probe_';
+
+  /// Whether the Host implements ephemeral Sessions and [cancel]'s `dispose`.
+  ///
+  /// Sends `session/create` with `ephemeral: true` and a fresh nonexistent
+  /// workspace id. Neither a supporting nor an older Host creates a Session:
+  /// the supporting Host rejects the conflicting options with
+  /// `session/ephemeral-options-conflict` before any creation, while an older
+  /// Host's codec drops the unknown `ephemeral` field and its ordinary
+  /// workspace lookup answers `workspace/not-found`. Any other failure is
+  /// thrown: callers must not read "unknown" as supported.
+  Future<bool> supportsEphemeralSessions({Duration timeout = const Duration(seconds: 15)}) async {
+    try {
+      await rpc.call('session/create', {
+        'request': {'ephemeral': true, 'workspaceId': '$_ephemeralProbePrefix${uuidV4()}'},
+      }, timeout);
+      throw const DshProtocolException('ephemeral session probe unexpectedly created a session');
+    } on DshRemoteException catch (error) {
+      if (error.code == 'session/ephemeral-options-conflict') return true;
+      if (error.code == 'workspace/not-found') return false;
+      rethrow;
+    }
   }
 
   /// `workspace/archiveSession`; returns the full archived set. Archiving a
@@ -496,10 +534,20 @@ class DshClient {
 
   /// `session/cancel`: interrupts the running turn (`turn/end` with
   /// `aborted`/`user`); answers `{accepted: true}` even when idle.
-  Future<void> cancel(String sessionId) async {
+  ///
+  /// [dispose] asks an ephemeral Session to fence further admissions, abort
+  /// its work, and release its Agent and in-memory log. It is accepted
+  /// idempotently for an ephemeral Session already discarded in the same Host
+  /// process; a live ordinary Session is refused with `gateway/bad-request`
+  /// and stays untouched. Only send it to a Host confirmed by
+  /// [supportsEphemeralSessions].
+  Future<void> cancel(String sessionId, {bool dispose = false}) async {
+    if (dispose && subagentRoute(sessionId) != null) {
+      throw ArgumentError.value(sessionId, 'sessionId', 'dispose is only supported for ephemeral sessions');
+    }
     if (subagentRoute(sessionId) case final route?) return interruptSubagent(route);
     await rpc.call('session/cancel', {
-      'request': {'sessionId': sessionId},
+      'request': {'sessionId': sessionId, if (dispose) 'dispose': true},
     });
   }
 
