@@ -1,0 +1,71 @@
+name: Sidechat Flutter CI
+on:
+  workflow_dispatch:
+    inputs:
+      run_app:
+        description: 'Analyze and test the Flutter app'
+        type: boolean
+        default: true
+      app_tests:
+        description: 'Space-separated flutter test paths under app/ (empty skips)'
+        type: string
+        default: ''
+      run_client:
+        description: 'Analyze and test packages/dsh_client'
+        type: boolean
+        default: true
+      client_tests:
+        description: 'Space-separated dart test paths under packages/dsh_client (empty skips)'
+        type: string
+        default: ''
+permissions:
+  contents: read
+jobs:
+  app:
+    if: ${{ inputs.run_app }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - name: Flutter pub get
+        working-directory: app
+        run: flutter pub get
+      - name: Analyze app
+        working-directory: app
+        run: flutter analyze
+      - name: Run selected app tests
+        working-directory: app
+        env:
+          APP_TESTS: ${{ inputs.app_tests }}
+        run: |
+          set -euo pipefail
+          if [ -n "$APP_TESTS" ]; then flutter test $APP_TESTS; else echo 'No app tests selected'; fi
+  client:
+    if: ${{ inputs.run_client }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - name: Dart pub get and analyze
+        working-directory: packages/dsh_client
+        run: |
+          set -euo pipefail
+          dart pub get
+          dart analyze
+      - name: Run selected client tests
+        working-directory: packages/dsh_client
+        env:
+          CLIENT_TESTS: ${{ inputs.client_tests }}
+        run: |
+          set -euo pipefail
+          if [ -n "$CLIENT_TESTS" ]; then dart test $CLIENT_TESTS; else echo 'No client tests selected'; fi
