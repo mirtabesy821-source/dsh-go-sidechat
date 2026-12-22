@@ -174,9 +174,12 @@ class _SideChatHostState extends ConsumerState<_SideChatHost> {
         return;
       }
       _tempId = tempId;
-      // Start ChatController's follow before model selection, mirroring a new
-      // conversation: setModelResult is valid before the first snapshot.
-      ref.read(chatProvider(tempId));
+      setState(() {});
+      // Let this build subscribe to chatProvider(tempId) before model
+      // selection: a lone read of an autoDispose provider in an async gap can
+      // be disposed at the end of the frame before the first watch.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || _closing || _tempId != tempId) return;
 
       var model = widget.initialModel ?? ref.read(currentModelCatalogProvider)?.defaultSelection;
       if (model == null) {
@@ -474,7 +477,7 @@ class _SideChatHostState extends ConsumerState<_SideChatHost> {
         ),
       );
     }
-    if (chat == null) {
+    if (chat == null || (_creating && _tempId != null)) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
