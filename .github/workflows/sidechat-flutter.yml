@@ -20,11 +20,13 @@ on:
         default: ''
 permissions:
   contents: read
+env:
+  DSH_TEST_FONT_DIR: /usr/share/fonts/opentype/noto
 jobs:
   app:
     if: ${{ inputs.run_app }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -32,12 +34,21 @@ jobs:
           flutter-version: '3.47.7'
           channel: stable
           cache: true
+      - name: Install CJK test fonts
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-noto-cjk-extra
+          ls -l "$DSH_TEST_FONT_DIR"/NotoSansCJK-{Light,Regular,Bold}.ttc
       - name: Flutter pub get
         working-directory: app
         run: flutter pub get
-      - name: Analyze app
+      - name: Analyze app and verify generated localizations
         working-directory: app
-        run: flutter analyze
+        run: |
+          set -euo pipefail
+          flutter analyze
+          python3 tool/l10n_merge.py --check
       - name: Run selected app tests
         working-directory: app
         env:
