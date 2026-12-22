@@ -1,0 +1,18 @@
+{
+  "sideChatAsk": "Ask about this",
+  "sideChatTemporary": "Temporary chat · discarded on close",
+  "sideChatContextLabel": "Selection context",
+  "sideChatContextAttached": "Selection context attached",
+  "sideChatInputHint": "Ask about the selected passage…",
+  "sideChatHostUnsupported": "This host version does not support temporary follow-ups. Update DSH Go/engine on the host.",
+  "sideChatUnavailable": "Not connected to a host. Try again shortly.",
+  "sideChatStartFailed": "Could not start the temporary chat",
+  "sideChatSendFailed": "Failed to send",
+  "sideChatNotReady": "The temporary chat is not ready yet. Try again shortly.",
+  "sideChatEmptyHint": "Type below. Only this conversation and the attached selection context are used for this temporary follow-up.",
+  "sideChatClosing": "Closing temporary chat…",
+  "sideChatExpandContext": "Expand selection context",
+  "sideChatCollapseContext": "Collapse selection context",
+  "sideChatStarting": "Preparing temporary chat…",
+  "sideChatThinking": "Responding…"
+}

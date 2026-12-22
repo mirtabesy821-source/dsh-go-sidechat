@@ -59,6 +59,9 @@ class MathFormula extends StatelessWidget {
       // A closed formula is complete: an unfinished group is an error here,
       // shown as source rather than half-drawn.
       parseOptions: const ParseOptions(strict: Strict.ignore, streaming: false),
+      // Selecting a formula copies its LaTeX source with $…$ / $…$ delimiters,
+      // so a selection crossing text and formulas keeps readable boundaries.
+      copyFormat: MathCopyFormat.delimitedLatex,
       onError: (context, _) => MathSource(source: tex, style: style, display: display),
     );
     if (display) {

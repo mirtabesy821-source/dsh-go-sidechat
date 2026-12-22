@@ -1,0 +1,18 @@
+{
+  "sideChatAsk": "追问这段",
+  "sideChatTemporary": "临时会话 · 关闭即丢弃",
+  "sideChatContextLabel": "选区上下文",
+  "sideChatContextAttached": "已附带选区上下文",
+  "sideChatInputHint": "就选中的内容提问…",
+  "sideChatHostUnsupported": "当前主机版本不支持临时追问，请升级主机端的 DSH Go/引擎",
+  "sideChatUnavailable": "无法连接到主机，请稍后再试",
+  "sideChatStartFailed": "无法开始临时追问",
+  "sideChatSendFailed": "发送失败",
+  "sideChatNotReady": "临时会话尚未就绪，请稍后再试",
+  "sideChatEmptyHint": "在下方输入问题，只有这段内容和附带的选区上下文会用于这次临时追问。",
+  "sideChatClosing": "正在关闭临时会话…",
+  "sideChatExpandContext": "展开选区上下文",
+  "sideChatCollapseContext": "收起选区上下文",
+  "sideChatStarting": "正在准备临时会话…",
+  "sideChatThinking": "正在回应…"
+}

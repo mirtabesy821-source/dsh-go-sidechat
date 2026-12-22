@@ -34,6 +34,7 @@ import '../../state/regenerate.dart';
 import '../../state/reply_versions_state.dart';
 import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
+import '../../state/sidechat_context.dart';
 import '../../ui_config/ui_config.dart' show UiHideItem, uiHiddenProvider;
 import '../common/app_dialog.dart';
 import '../common/bleed.dart';
@@ -118,6 +119,7 @@ class ChatList extends ConsumerStatefulWidget {
     this.onEditPrompt,
     this.onResend,
     this.onQuote,
+    this.onAsk,
     this.onToast,
     this.onSwitchModel,
     this.toTop,
@@ -161,6 +163,10 @@ class ChatList extends ConsumerStatefulWidget {
   /// 「引用」 on a reply (all of it, or a passage picked in 「选择文字」); the
   /// screen puts it above the composer. Null leaves the action out.
   final ValueChanged<String>? onQuote;
+
+  /// 「追问这段」: the assembled selection context; the screen opens a
+  /// temporary side chat. Null leaves the toolbar item out.
+  final ValueChanged<SideChatContext>? onAsk;
 
   /// A toast clear of the composer (「已在新对话中打开」 with 返回原对话);
   /// null: the plain SnackBar.
@@ -350,6 +356,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
         !same(oldWidget.onEditPrompt, widget.onEditPrompt) ||
         !same(oldWidget.onResend, widget.onResend) ||
         !same(oldWidget.onQuote, widget.onQuote) ||
+        !same(oldWidget.onAsk, widget.onAsk) ||
         !same(oldWidget.onSwitchModel, widget.onSwitchModel)) {
       _forgetBuiltRows();
     }
@@ -1317,6 +1324,21 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       onRegenerate: prompt == null ? null : () => _regenerate(item, prompt),
       regenerating: _regeneratingId == item.id,
       onQuote: widget.onQuote == null ? null : _quote,
+      onAsk: widget.onAsk == null
+          ? null
+          : (selected) => widget.onAsk!(
+                assembleSideChatContext(
+                  selection: SideChatSelection(
+                    selectedText: selected,
+                    messageText: item.text,
+                    messageId: item.id,
+                    seq: item.seq,
+                    rowKey: item.rowKey,
+                    streaming: item.streaming,
+                  ),
+                  items: _builtState?.items ?? ref.read(chatProvider(widget.sessionId)).items,
+                ),
+              ),
       onSecondLook: prompt == null || _hers || ref.read(secondLookProvider('dsh')).isEmpty
           ? null
           : () => _secondLook(chat),
@@ -1640,14 +1662,29 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
             : SentAttachments.echoed(sessionId: widget.sessionId, images: item.images, files: const []),
       );
     }
+    final shown = withoutAppNotes(item.text);
     final bubble = UserBubble(
       item: item,
-      text: withoutAppNotes(item.text),
+      text: shown,
       attachments: item.images.isEmpty && item.files.isEmpty
           ? null
           : SentAttachments.echoed(sessionId: widget.sessionId, images: item.images, files: item.files),
       onEdit: widget.onEditPrompt == null ? null : () => _editPrompt(item),
       onQuote: widget.onQuote == null ? null : _quote,
+      onAsk: widget.onAsk == null
+          ? null
+          : (selected) => widget.onAsk!(
+                assembleSideChatContext(
+                  selection: SideChatSelection(
+                    selectedText: selected,
+                    messageText: shown,
+                    messageId: item.key,
+                    seq: item.seq,
+                    role: SideChatRole.user,
+                  ),
+                  items: const [],
+                ),
+              ),
       onTap: () => _toggleStamp(key),
       stamp: MessageStampLine(id: key, open: _stamp, label: () => formatWhen(item.time), end: true),
     );

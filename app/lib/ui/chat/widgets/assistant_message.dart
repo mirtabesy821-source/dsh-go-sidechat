@@ -61,6 +61,7 @@ class AssistantMessage extends StatefulWidget {
     this.onRegenerate,
     this.regenerating = false,
     this.onQuote,
+    this.onAsk,
     this.onSecondLook,
     this.footnote,
     this.onTap,
@@ -86,6 +87,9 @@ class AssistantMessage extends StatefulWidget {
 
   /// 「引用」:整条回复,或「选择文字」里选中的一段,放到输入框上方。
   final ValueChanged<String>? onQuote;
+
+  /// 「追问这段」: a temporary side chat with the selected passage.
+  final ValueChanged<String>? onAsk;
 
   /// 「叫别的 Agent 看看」;null = 没有别的 Agent,或这不是对话的最后一条回复。
   final VoidCallback? onSecondLook;
@@ -250,6 +254,7 @@ class _AssistantMessageState extends State<AssistantMessage> {
             MessageSelection(
               text: text,
               onQuote: widget.onQuote,
+              onAsk: widget.onAsk,
               onMore: () => _menu(text),
               onTap: widget.onTap,
               live: streaming,

@@ -45,6 +45,7 @@ class UserBubble extends StatelessWidget {
     this.pendingActions = const [],
     this.onEdit,
     this.onQuote,
+    this.onAsk,
     this.onTap,
     this.stamp,
   });
@@ -71,6 +72,9 @@ class UserBubble extends StatelessWidget {
 
   /// "引用" in the long-press menu (and in 选择文字); null leaves it out.
   final ValueChanged<String>? onQuote;
+
+  /// 「追问这段」 in the selection toolbar; null leaves it out.
+  final ValueChanged<String>? onAsk;
 
   /// A tap on the bubble (its text or its padding); the list opens [stamp].
   final VoidCallback? onTap;
@@ -206,6 +210,7 @@ class UserBubble extends StatelessWidget {
             child: MessageSelection(
               text: _shown,
               onQuote: onQuote,
+              onAsk: onAsk,
               onEdit: onEdit,
               onMore: () => _menu(context),
               onTap: onTap,
