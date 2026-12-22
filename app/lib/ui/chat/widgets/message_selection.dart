@@ -15,7 +15,6 @@ import '../../../desktop/platform.dart';
 import '../../../desktop/ui/right_click.dart';
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
-import '../../../l10n/sidechat_l10n.dart';
 import '../../speech/speech_ui.dart';
 import '../../theme/theme.dart';
 import '../secret_mask.dart';
