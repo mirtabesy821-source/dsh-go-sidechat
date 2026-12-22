@@ -200,28 +200,27 @@ String? locateSideChatParagraph({
   if (blocks.isEmpty) return null;
 
   final normalized = [for (final block in blocks) _searchText(block)];
-  var hit = -1;
+  // A selection can span several blocks (a sentence and the display formula
+  // under it). Collect every block the whole selection, or any of its prose
+  // and formula candidates, matches; then take the smallest range covering
+  // those hits and add one neighbouring block on each side.
+  final hits = <int>{};
   for (var i = 0; i < normalized.length; i++) {
-    if (normalized[i].contains(needle)) {
-      hit = i;
-      break;
-    }
+    if (normalized[i].contains(needle)) hits.add(i);
   }
-  if (hit < 0) {
+  if (hits.isEmpty) {
     for (final candidate in _candidates(selected)) {
       for (var i = 0; i < normalized.length; i++) {
-        if (normalized[i].contains(candidate)) {
-          hit = i;
-          break;
-        }
+        if (normalized[i].contains(candidate)) hits.add(i);
       }
-      if (hit >= 0) break;
     }
   }
-  if (hit < 0) return null;
+  if (hits.isEmpty) return null;
 
-  final from = hit > 0 ? hit - 1 : hit;
-  final to = hit + 1 < blocks.length ? hit + 1 : hit;
+  var from = hits.reduce((a, b) => a < b ? a : b);
+  var to = hits.reduce((a, b) => a > b ? a : b);
+  if (from > 0) from -= 1;
+  if (to + 1 < blocks.length) to += 1;
   final located = blocks.sublist(from, to + 1).join('\n\n');
   final masked = maskSecrets(located);
   if (masked.runes.length > budget) return null;
