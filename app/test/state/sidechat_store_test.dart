@@ -113,6 +113,30 @@ void main() {
       final loaded = await store.load('main');
       expect(loaded.map((t) => t.id), ['sc_2']);
     });
+
+    test('persists fallbackHostSessionId and hidden fallback session IDs', () async {
+      final now = DateTime(2026, 12, 22, 12, 0);
+      final thread = makeThread(
+        id: 'sc_fb',
+        mainSessionId: 'main',
+        selected: 'formula',
+        updatedAt: now,
+        messages: const [],
+      ).copyWith(fallbackHostSessionId: 'remote-sess-42');
+      await store.save('main', [thread]);
+
+      final reloaded = await store.load('main');
+      expect(reloaded.single.fallbackHostSessionId, 'remote-sess-42');
+
+      final container = ProviderContainer(
+        overrides: [sideChatStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(sideChatHiddenSessionsProvider.notifier).hide('remote-sess-42');
+      expect(container.read(sideChatHiddenSessionsProvider), contains('remote-sess-42'));
+      expect(await store.loadHiddenSessions(), contains('remote-sess-42'));
+    });
   });
 
   group('SideChatController guards', () {

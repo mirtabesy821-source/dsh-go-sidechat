@@ -16,6 +16,7 @@ import 'read_list_cache.dart';
 import 'read_list_identity.dart';
 import 'reply_versions_state.dart';
 import 'settings_state.dart';
+import 'sidechat_store.dart' show sideChatHiddenSessionsProvider;
 import 'workspaces_state.dart';
 
 /// Default working directory for sessions created on the phone.
@@ -197,6 +198,9 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
     // Which conversation is the companion's is read from preferences after
     // launch: hide it from the drawer as soon as that's known.
     ref.listen(companionSessionFilterProvider, (_, _) {
+      if (state.hasValue && !state.isLoading) state = AsyncData(_visible());
+    });
+    ref.listen(sideChatHiddenSessionsProvider, (_, _) {
       if (state.hasValue && !state.isLoading) state = AsyncData(_visible());
     });
     final seq = ++_loadSeq;
@@ -401,6 +405,7 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
     final pendingIds = {for (final pending in _archives) ...pending.ids};
     // Her conversation lives in 伙伴小屋, not the drawer.
     final companion = ref.read(companionSessionFilterProvider);
+    final sideChatHidden = ref.read(sideChatHiddenSessionsProvider);
     final host = ref.read(activeHostProvider);
     return ref
         .read(readListCacheProvider)
@@ -412,7 +417,8 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
                     !s.isSubagent &&
                     !_archived.contains(s.sessionId) &&
                     !pendingIds.contains(s.sessionId) &&
-                    !companion(host, s.sessionId),
+                    !companion(host, s.sessionId) &&
+                    !sideChatHidden.contains(s.sessionId),
               )
               .toList()
             ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)),

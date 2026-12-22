@@ -79,6 +79,7 @@ class SideChatThread {
     required this.updatedAt,
     this.model,
     this.cwd,
+    this.fallbackHostSessionId,
   });
 
   final String id;
@@ -89,6 +90,10 @@ class SideChatThread {
   final DateTime updatedAt;
   final ModelSelection? model;
   final String? cwd;
+
+  /// Host session id created via standard `session/create` when talking to an
+  /// unpatched host without `ephemeral` support, reused across restarts.
+  final String? fallbackHostSessionId;
 
   String get title {
     for (final m in messages) {
@@ -104,6 +109,8 @@ class SideChatThread {
     DateTime? updatedAt,
     ModelSelection? model,
     bool clearModel = false,
+    String? fallbackHostSessionId,
+    bool clearFallbackHostSessionId = false,
   }) => SideChatThread(
     id: id,
     mainSessionId: mainSessionId,
@@ -113,6 +120,9 @@ class SideChatThread {
     updatedAt: updatedAt ?? this.updatedAt,
     model: clearModel ? null : (model ?? this.model),
     cwd: cwd,
+    fallbackHostSessionId: clearFallbackHostSessionId
+        ? null
+        : (fallbackHostSessionId ?? this.fallbackHostSessionId),
   );
 
   Map<String, Object?> toJson() => {
@@ -124,6 +134,7 @@ class SideChatThread {
     'updatedAt': updatedAt.toUtc().toIso8601String(),
     if (model != null) 'model': model!.toJson(),
     if (cwd != null) 'cwd': cwd,
+    if (fallbackHostSessionId != null) 'fallbackHostSessionId': fallbackHostSessionId,
   };
 
   factory SideChatThread.fromJson(Map<String, Object?> json) {
@@ -145,6 +156,7 @@ class SideChatThread {
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '')?.toLocal() ?? DateTime.now(),
       model: ModelSelection.fromJson(json['model']),
       cwd: json['cwd'] as String?,
+      fallbackHostSessionId: json['fallbackHostSessionId'] as String?,
     );
   }
 }
@@ -289,20 +301,88 @@ class SideChatStore {
       // Keep in-memory state if storage is unavailable.
     }
   }
+
+  Future<Set<String>> loadHiddenSessions() async {
+    try {
+      final dir = await _rootDir();
+      final file = File('${dir.path}/_hidden_sessions.json');
+      if (!await file.exists()) return const {};
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map) return const {};
+      final raw = decoded['sessionIds'];
+      if (raw is! List) return const {};
+      return {for (final item in raw) if (item is String && item.isNotEmpty) item};
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<void> saveHiddenSessions(Set<String> ids) async {
+    try {
+      final dir = await _rootDir();
+      if (!await dir.exists()) await dir.create(recursive: true);
+      final target = File('${dir.path}/_hidden_sessions.json');
+      final tmp = File('${target.path}.tmp');
+      final payload = jsonEncode({'version': 1, 'sessionIds': ids.toList()..sort()});
+      await tmp.writeAsString(payload, flush: true);
+      await tmp.rename(target.path);
+    } catch (_) {
+      // Keep in-memory state if storage is unavailable.
+    }
+  }
 }
 
 final sideChatStoreProvider = Provider<SideChatStore>((ref) => SideChatStore());
+
+/// Host session IDs created via standard `session/create` fallback on hosts
+/// without `ephemeral` support, hidden from the main conversation drawer and
+/// non-attention notifications.
+class SideChatHiddenSessionsController extends Notifier<Set<String>> {
+  late final SideChatStore _store;
+
+  @override
+  Set<String> build() {
+    _store = ref.read(sideChatStoreProvider);
+    unawaited(_load());
+    return const {};
+  }
+
+  Future<void> _load() async {
+    final loaded = await _store.loadHiddenSessions();
+    if (!ref.mounted || loaded.isEmpty) return;
+    final merged = {...state, ...loaded};
+    if (merged.length != state.length) state = merged;
+  }
+
+  Future<void> hide(String sessionId) async {
+    if (sessionId.isEmpty) return;
+    if (!state.contains(sessionId)) {
+      state = {...state, sessionId};
+    }
+    await _store.saveHiddenSessions(state);
+  }
+}
+
+final sideChatHiddenSessionsProvider = NotifierProvider<SideChatHiddenSessionsController, Set<String>>(
+  SideChatHiddenSessionsController.new,
+);
 
 final sideChatProvider = NotifierProvider.family<SideChatController, SideChatSessionState, String>(
   SideChatController.new,
 );
 
 class _LiveHost {
-  _LiveHost({required this.client, required this.hostSessionId});
+  _LiveHost({
+    required this.client,
+    required this.hostSessionId,
+    required this.ephemeral,
+    this.hasPriorPrompt = false,
+  });
 
   final DshClient client;
   final String hostSessionId;
-  bool hasPriorPrompt = false;
+  final bool ephemeral;
+  bool hasPriorPrompt;
   ModelSelection? appliedModel;
 }
 
@@ -339,7 +419,7 @@ class SideChatController extends Notifier<SideChatSessionState> {
     for (final id in staleIds) {
       _subs.remove(id)?.close();
       final live = _hosts.remove(id);
-      if (live != null) unawaited(_disposeHostQuietly(live.client, live.hostSessionId));
+      if (live != null) unawaited(_disposeHostQuietly(live));
     }
     if (state.checking || state.sending || state.stopping) {
       final busy = state.busyThreadId;
@@ -374,14 +454,18 @@ class SideChatController extends Notifier<SideChatSessionState> {
     }
     _subs.clear();
     for (final live in _hosts.values) {
-      unawaited(_disposeHostQuietly(live.client, live.hostSessionId));
+      unawaited(_disposeHostQuietly(live));
     }
     _hosts.clear();
   }
 
-  Future<void> _disposeHostQuietly(DshClient client, String hostSessionId) async {
+  Future<void> _disposeHostQuietly(_LiveHost live, {bool cancelStandard = false}) async {
     try {
-      await SideChatHost.disposeEphemeral(client, hostSessionId).timeout(const Duration(seconds: 4));
+      if (live.ephemeral) {
+        await SideChatHost.disposeEphemeral(live.client, live.hostSessionId).timeout(const Duration(seconds: 4));
+      } else if (cancelStandard) {
+        await live.client.cancel(live.hostSessionId).timeout(const Duration(seconds: 4));
+      }
     } catch (_) {
       // Best-effort cleanup when deleting a thread or shutting down.
     }
@@ -417,12 +501,12 @@ class SideChatController extends Notifier<SideChatSessionState> {
     await _loadFuture;
     if (!ref.mounted) return;
     _subs.remove(threadId)?.close();
+    final wasBusy = state.busyThreadId == threadId;
     final live = _hosts.remove(threadId);
     if (live != null) {
-      unawaited(_disposeHostQuietly(live.client, live.hostSessionId));
+      unawaited(_disposeHostQuietly(live, cancelStandard: wasBusy));
     }
     final nextThreads = [for (final t in state.threads) if (t.id != threadId) t];
-    final wasBusy = state.busyThreadId == threadId;
     state = state.copyWith(
       threads: nextThreads,
       clearActiveThread: state.activeThreadId == threadId,
@@ -541,10 +625,30 @@ class SideChatController extends Notifier<SideChatSessionState> {
         live = await _ensureHost(client, thread);
         if (!ref.mounted || live == null) return true;
 
-        final chat = ref.read(chatProvider(live.hostSessionId).notifier);
+        var chat = ref.read(chatProvider(live.hostSessionId).notifier);
         chat.dismissError();
-        final ready = await chat.waitForSync(isCurrent: () => ref.mounted && _hosts[thread.id] == live);
+        var ready = await chat.waitForSync(isCurrent: () => ref.mounted && _hosts[thread.id] == live);
         if (!ref.mounted || _hosts[thread.id] != live) return true;
+
+        // If a saved fallback session from an earlier app run is no longer
+        // present on this host, transparently open a fresh fallback session
+        // and send the full resume prompt.
+        if (!ready && !live.ephemeral && live.hasPriorPrompt) {
+          _subs.remove(thread.id)?.close();
+          _hosts.remove(thread.id);
+          thread = thread.copyWith(clearFallbackHostSessionId: true);
+          _replaceThread(thread);
+          await _store.save(mainSessionId, state.threads);
+          if (!ref.mounted) return true;
+
+          live = await _ensureHost(client, thread, forceFreshFallback: true);
+          if (!ref.mounted || live == null) return true;
+          chat = ref.read(chatProvider(live.hostSessionId).notifier);
+          chat.dismissError();
+          ready = await chat.waitForSync(isCurrent: () => ref.mounted && _hosts[thread.id] == live);
+          if (!ref.mounted || _hosts[thread.id] != live) return true;
+        }
+
         if (!ready) {
           final s = ref.read(chatProvider(live.hostSessionId));
           _subs.remove(thread.id)?.close();
@@ -595,9 +699,13 @@ class SideChatController extends Notifier<SideChatSessionState> {
     }
   }
 
-  Future<_LiveHost?> _ensureHost(DshClient client, SideChatThread thread) async {
+  Future<_LiveHost?> _ensureHost(
+    DshClient client,
+    SideChatThread thread, {
+    bool forceFreshFallback = false,
+  }) async {
     final existing = _hosts[thread.id];
-    if (existing != null && identical(existing.client, client)) {
+    if (existing != null && identical(existing.client, client) && !forceFreshFallback) {
       // Re-attach a listener before waitForSync so an autoDispose ChatController
       // (disposed after 60s idle) cannot be collected during follow-up setup.
       _subs[thread.id] ??= ref.listen<ChatState>(chatProvider(existing.hostSessionId), (_, _) {});
@@ -606,23 +714,40 @@ class SideChatController extends Notifier<SideChatSessionState> {
     if (existing != null) {
       _hosts.remove(thread.id);
       _subs.remove(thread.id)?.close();
-      unawaited(_disposeHostQuietly(existing.client, existing.hostSessionId));
+      unawaited(_disposeHostQuietly(existing));
     }
 
     final supported = await SideChatHost.supportsEphemeralSessions(client);
     if (!ref.mounted) return null;
-    if (!supported) {
-      state = state.copyWith(
-        checking: false,
-        sending: false,
-        clearBusyThread: true,
-        error: appL10n.sideChatHostUnsupported,
-      );
-      return null;
+
+    String hostId;
+    var hasPriorPrompt = false;
+    if (supported) {
+      final created = await SideChatHost.createEphemeral(client, cwd: thread.cwd);
+      hostId = created.sessionId;
+    } else {
+      final savedFallback = !forceFreshFallback ? thread.fallbackHostSessionId : null;
+      if (savedFallback != null && savedFallback.isNotEmpty) {
+        hostId = savedFallback;
+        hasPriorPrompt = thread.messages.length > 1;
+        unawaited(ref.read(sideChatHiddenSessionsProvider.notifier).hide(hostId));
+      } else {
+        final created = await SideChatHost.createStandard(client, cwd: thread.cwd);
+        hostId = created.sessionId;
+        if (hostId.isNotEmpty) {
+          // Hide synchronously before session/list emits so the fallback
+          // session never flashes in the main conversation drawer.
+          unawaited(ref.read(sideChatHiddenSessionsProvider.notifier).hide(hostId));
+          final latest = state.threads.where((t) => t.id == thread.id).firstOrNull;
+          if (latest != null) {
+            _replaceThread(latest.copyWith(fallbackHostSessionId: hostId));
+            await _store.save(mainSessionId, state.threads);
+          }
+        }
+      }
     }
 
-    final created = await SideChatHost.createEphemeral(client, cwd: thread.cwd);
-    final hostId = created.sessionId;
+    if (!ref.mounted) return null;
     if (hostId.isEmpty) {
       state = state.copyWith(
         checking: false,
@@ -632,7 +757,13 @@ class SideChatController extends Notifier<SideChatSessionState> {
       );
       return null;
     }
-    final live = _LiveHost(client: client, hostSessionId: hostId);
+
+    final live = _LiveHost(
+      client: client,
+      hostSessionId: hostId,
+      ephemeral: supported,
+      hasPriorPrompt: hasPriorPrompt,
+    );
     _hosts[thread.id] = live;
 
     // Keep chatProvider alive across setModel, waitForSync, and prompt;
@@ -640,7 +771,7 @@ class SideChatController extends Notifier<SideChatSessionState> {
     _subs.remove(thread.id)?.close();
     _subs[thread.id] = ref.listen<ChatState>(chatProvider(hostId), (_, _) {});
     try {
-      final model = thread.model ?? ref.read(currentModelCatalogProvider)?.defaultSelection;
+      final model = thread.model ?? (supported ? ref.read(currentModelCatalogProvider)?.defaultSelection : null);
       if (model != null) {
         final ok = await ref.read(chatProvider(hostId).notifier).setModel(model);
         if (ok) live.appliedModel = model;

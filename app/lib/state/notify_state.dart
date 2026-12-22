@@ -22,6 +22,7 @@ import 'hosts_state.dart';
 import 'phone_turn_end.dart';
 import 'phone_state.dart' show phoneChannelProvider;
 import 'sessions_state.dart';
+import 'sidechat_store.dart' show sideChatHiddenSessionsProvider;
 
 export '../notify/chat_alerts.dart';
 export '../notify/notify_channel.dart';
@@ -886,6 +887,7 @@ class ChatAlertsController extends Notifier<ChatAlert?> {
     // that really waits on the person (an older host's preset has tools) still
     // goes through.
     if (!alert.kind.attention && ref.read(companionSessionFilterProvider)(alert.host, alert.sessionId)) return;
+    if (!alert.kind.attention && ref.read(sideChatHiddenSessionsProvider).contains(alert.sessionId)) return;
     final prefs = ref.read(notifyPrefsProvider);
     final foreground = ref.read(appForegroundProvider);
     final delivery = deliveryFor(

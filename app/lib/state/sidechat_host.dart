@@ -12,6 +12,10 @@ abstract final class SideChatHost {
   static Future<SessionCreated> createEphemeral(DshClient client, {String? cwd}) =>
       client.createSession(cwd: cwd, ephemeral: true);
 
+  /// Fallback for official/unpatched remote hosts without ephemeral session support.
+  static Future<SessionCreated> createStandard(DshClient client, {String? cwd}) =>
+      client.createSession(cwd: cwd);
+
   /// Fences later input, cancels an in-flight turn, and destroys the host-side
   /// temporary session. Used for closing even when no turn is running.
   static Future<void> disposeEphemeral(DshClient client, String sessionId) =>
