@@ -228,7 +228,9 @@ String? locateSideChatParagraph({
 }
 
 /// What Markdown looks like after the renderer stripped its markup and the
-/// formula delimiters were normalised to the same form.
+/// formula delimiters were normalised to the same form. Whitespace is removed
+/// for comparison too: a display formula written across lines becomes the same
+/// token as the newline-free copy the selection carries.
 String _searchText(String input) {
   var text = normalizeMath(input);
   text = text.replaceAllMapped(RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (match) => match.group(1) ?? '');
@@ -237,7 +239,7 @@ String _searchText(String input) {
     (_) => '',
   );
   text = text.replaceAll('**', '').replaceAll('__', '').replaceAll('~~', '').replaceAll(String.fromCharCode(96), '');
-  return text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return text.replaceAll(RegExp(r'\s+'), '');
 }
 
 /// Whole selection first, then its prose runs and formulas, longest first: a
