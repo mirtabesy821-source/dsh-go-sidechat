@@ -15,25 +15,23 @@ import '../../../desktop/platform.dart';
 import '../../../desktop/ui/right_click.dart';
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
-import '../../speech/speech_ui.dart';
 import '../../theme/theme.dart';
 import '../secret_mask.dart';
-import 'message_menu.dart';
 
 /// A message's text, selectable where it is: a long-press selects the word
 /// under the finger, the handles drag the range. The toolbar over the
-/// selection offers copy, quote ([onQuote]), share, read aloud, more ([onMore],
-/// the message menu), and select all. Editable prompts put [onEdit] first.
+/// selection keeps copy, 「追问这段」 ([onAsk]), more ([onMore], the message
+/// menu), and plugin [extraActions], omitting OS-injected PROCESS_TEXT actions.
 ///
-/// It copies and shares what is drawn (a masked credential stays
-/// masked; the eye shows it, the menu's 「复制」 takes the original); 朗读
-/// leaves credentials out ([speakableSelection]).
+/// It copies what is drawn (a masked credential stays masked; the eye shows it,
+/// the menu's 「复制」 takes the original).
 class MessageSelection extends StatefulWidget {
   const MessageSelection({
     super.key,
     required this.text,
     required this.child,
     this.onQuote,
+    this.onAsk,
     this.onEdit,
     this.onMore,
     this.onTap,
@@ -47,6 +45,10 @@ class MessageSelection extends StatefulWidget {
 
   final Widget child;
   final ValueChanged<String>? onQuote;
+
+  /// 「追问这段」: opens a temporary side chat with [selected]; enables the
+  /// built-in toolbar item when non-null.
+  final ValueChanged<String>? onAsk;
   final VoidCallback? onEdit;
   final VoidCallback? onMore;
 
@@ -130,13 +132,10 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
   }
 
   Widget _toolbar(BuildContext context, SelectableRegionState region) {
-    final system = region.contextMenuButtonItems;
-    ContextMenuButtonItem? item(ContextMenuButtonType type) => system.where((i) => i.type == type).firstOrNull;
-    const ours = {ContextMenuButtonType.copy, ContextMenuButtonType.share, ContextMenuButtonType.selectAll};
+    final copy = region.contextMenuButtonItems.where((i) => i.type == ContextMenuButtonType.copy).firstOrNull;
     final selected = _selected;
     final some = selected.trim().isNotEmpty;
-    final onQuote = widget.onQuote;
-    final onEdit = widget.onEdit;
+    final onAsk = widget.onAsk;
     final onMore = widget.onMore;
     final more = onMore == null
         ? null
@@ -148,40 +147,17 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
             },
           );
     return glassSelectionToolbar(context, region.contextMenuAnchors, [
-      if (onEdit != null)
+      ?copy,
+      if (some && onAsk != null)
         ContextMenuButtonItem(
-          label: MessageAction.edit.label,
-          onPressed: () {
-            region.hideToolbar();
-            region.clearSelection();
-            onEdit();
-          },
-        ),
-      ?item(ContextMenuButtonType.copy),
-      if (some && onQuote != null)
-        ContextMenuButtonItem(
-          label: MessageAction.quote.label,
+          label: context.l10n.sideChatAsk,
           onPressed: () {
             region.clearSelection();
-            onQuote(selected);
+            onAsk(selected);
           },
         ),
-      // Keep the full menu visible when edit takes a slot on a narrow screen.
-      if (onEdit != null) ?more,
-      ?item(ContextMenuButtonType.share),
-      if (some && !isDesktop)
-        ContextMenuButtonItem(
-          label: MessageAction.readAloud.label,
-          onPressed: () {
-            region.hideToolbar();
-            // Its own id: another passage starts over, the same one stops.
-            readAloudReply(this.context, 'selection:$selected', speakableSelection(selected, widget.text));
-          },
-        ),
-      if (onEdit == null) ?more,
+      ?more,
       if (some) ...?widget.extraActions?.call(selected, region.clearSelection),
-      ?item(ContextMenuButtonType.selectAll),
-      ...system.where((i) => !ours.contains(i.type)),
     ]);
   }
 

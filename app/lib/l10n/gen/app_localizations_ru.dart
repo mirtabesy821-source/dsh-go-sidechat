@@ -30777,6 +30777,88 @@ class L10nRu extends L10n {
   String get autoResumeUntitled => 'Безымянная сессия';
 
   @override
+  String get sideChatAsk => 'Ask about this';
+
+  @override
+  String get sideChatTabTitle => 'Side chat';
+
+  @override
+  String get sideChatContextLabel => 'Selection context';
+
+  @override
+  String get sideChatContextAttached => 'Selection context attached';
+
+  @override
+  String get sideChatInputHint => 'Ask about the selected passage…';
+
+  @override
+  String get sideChatFollowUpHint => 'Ask a follow-up…';
+
+  @override
+  String get sideChatHostUnsupported =>
+      'This host version does not support side chat. Update DSH Go/engine on the host.';
+
+  @override
+  String get sideChatUnavailable => 'Not connected to a host. Try again shortly.';
+
+  @override
+  String get sideChatStartFailed => 'Could not start side chat';
+
+  @override
+  String get sideChatSendFailed => 'Failed to send';
+
+  @override
+  String get sideChatNotReady => 'Side chat is not ready yet. Try again shortly.';
+
+  @override
+  String get sideChatEmptyHint => 'Type below. The selected passage and its context are attached and saved here.';
+
+  @override
+  String get sideChatExpandContext => 'Expand selection context';
+
+  @override
+  String get sideChatCollapseContext => 'Collapse selection context';
+
+  @override
+  String get sideChatStarting => 'Preparing side chat…';
+
+  @override
+  String get sideChatThinking => 'Responding…';
+
+  @override
+  String get sideChatDeleteTitle => 'Delete side chat';
+
+  @override
+  String sideChatDeleteConfirm(String title) {
+    return 'Delete \"$title\"? This cannot be undone.';
+  }
+
+  @override
+  String get sideChatListEmptyTitle => 'No side chats yet';
+
+  @override
+  String get sideChatListEmptyHint =>
+      'Select text or a formula in the main chat and tap \"Ask about this\". Threads stay saved here.';
+
+  @override
+  String sideChatMessageCount(int count) {
+    return '$count messages';
+  }
+
+  @override
+  String sideChatTodayAt(String time) {
+    return 'Today $time';
+  }
+
+  @override
+  String sideChatDateAt(int month, int day, String time) {
+    return '$month/$day $time';
+  }
+
+  @override
+  String get sideChatAnotherRunning => 'Another side chat is still responding…';
+
+  @override
   String get slimTitle => 'Упрощённый режим';
 
   @override

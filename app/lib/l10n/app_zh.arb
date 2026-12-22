@@ -17237,6 +17237,64 @@
   "autoResumeUnflushed": "已恢复，最后一点输出可能没保存下来",
   "autoResumeFailedItem": "没能恢复",
   "autoResumeUntitled": "未命名会话",
+  "sideChatAsk": "追问这段",
+  "sideChatTabTitle": "侧边聊天",
+  "sideChatContextLabel": "选区上下文",
+  "sideChatContextAttached": "已附带选区上下文",
+  "sideChatInputHint": "就选中的内容提问…",
+  "sideChatFollowUpHint": "继续追问…",
+  "sideChatHostUnsupported": "当前主机版本不支持侧边聊天，请升级主机端的 DSH Go/引擎",
+  "sideChatUnavailable": "无法连接到主机，请稍后再试",
+  "sideChatStartFailed": "无法发起侧边聊天",
+  "sideChatSendFailed": "发送失败",
+  "sideChatNotReady": "侧边聊天尚未就绪，请稍后再试",
+  "sideChatEmptyHint": "在下方输入问题，选中的片段和对应上下文会自动附带并保存在这里。",
+  "sideChatExpandContext": "展开选区上下文",
+  "sideChatCollapseContext": "收起选区上下文",
+  "sideChatStarting": "正在准备侧边聊天…",
+  "sideChatThinking": "正在回应…",
+  "sideChatDeleteTitle": "删除侧边聊天记录",
+  "sideChatDeleteConfirm": "确定删除「{title}」吗？删除后无法恢复。",
+  "@sideChatDeleteConfirm": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "sideChatListEmptyTitle": "暂无侧边聊天记录",
+  "sideChatListEmptyHint": "在主对话中选中文字或公式，点击「追问这段」，记录会保存在这里。",
+  "sideChatMessageCount": "{count} 条消息",
+  "@sideChatMessageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sideChatTodayAt": "今天 {time}",
+  "@sideChatTodayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sideChatDateAt": "{month}月{day}日 {time}",
+  "@sideChatDateAt": {
+    "placeholders": {
+      "month": {
+        "type": "int"
+      },
+      "day": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sideChatAnotherRunning": "另一条侧边聊天正在生成，请稍候…",
   "slimTitle": "精简模式",
   "slimFooter": "开着的才会出现；关掉的会从侧栏、设置和小技巧里收起。数据都留着，再打开就回来。收起伙伴小屋时，「她一直在」会一起关掉。",
   "slimInterfaceValue": "{mode} · 精简",

@@ -18,6 +18,7 @@ import '../../state/chat_reveal.dart';
 import '../../state/chat_state.dart';
 import '../../state/features_state.dart';
 import '../../state/session_detail_state.dart';
+import '../../state/sidechat_store.dart';
 import '../../state/usage_state.dart';
 import '../agents/agent_widgets.dart';
 import '../chat/chat_header.dart';
@@ -39,7 +40,6 @@ import '../common/fade_in.dart';
 import '../common/list_page_row.dart';
 import '../common/page_hero.dart';
 import '../common/segmented_pill.dart';
-import '../common/sheet_title_bar.dart';
 import '../common/side_insets.dart';
 import '../common/status_chip.dart';
 import '../common/tool_glyph.dart';
@@ -56,6 +56,7 @@ import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'conversation_panes.dart';
 import 'session_tab.dart';
+import 'sidechat_sidebar_view.dart';
 
 export 'session_tab.dart';
 
@@ -284,7 +285,12 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
               ),
             ),
             const SizedBox(width: 8),
-            // Mirrors the back button: the title stays centred.
+            GlassIconButton(
+              icon: AppIcons.askAi,
+              tooltip: context.l10n.sideChatTabTitle,
+              onPressed: () => ref.read(detailPanelViewProvider.notifier).select(DetailPanelView.sideChat),
+            ),
+            const SizedBox(width: 8),
             GlassIconButton(icon: AppIcons.terminal, tooltip: context.l10n.hubTerminal, onPressed: _openTerminal),
           ],
         ),
@@ -293,10 +299,18 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
   );
 
   /// The panel's bar, with the terminal.
-  Widget _panelBar(BuildContext context, double height) => DetailPanelBar(
-    height: height,
-    actions: [GlassIconButton(icon: AppIcons.terminal, tooltip: context.l10n.hubTerminal, onPressed: _openTerminal)],
-  );
+  Widget _panelBar(BuildContext context, double height, {required DetailPanelView view, required int sideChatCount}) =>
+      DetailPanelBar(
+        height: height,
+        title: _DetailViewSwitcher(
+          view: view,
+          sideChatCount: sideChatCount,
+          onChanged: (next) => ref.read(detailPanelViewProvider.notifier).select(next),
+        ),
+        actions: [
+          GlassIconButton(icon: AppIcons.terminal, tooltip: context.l10n.hubTerminal, onPressed: _openTerminal),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -351,9 +365,11 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
       SessionDetailMode.sheet => 0.0,
     };
     final barTop = sheet ? 0.0 : padding.top + barHeight;
+    final view = ref.watch(detailPanelViewProvider);
+    final sideChatCount = ref.watch(sideChatProvider(id).select((s) => s.threads.length));
     final bar = switch (_mode) {
       SessionDetailMode.page => _pageBar(context, shownTitle),
-      SessionDetailMode.panel => _panelBar(context, barHeight),
+      SessionDetailMode.panel => _panelBar(context, barHeight, view: view, sideChatCount: sideChatCount),
       SessionDetailMode.sheet => null,
     };
 
@@ -449,6 +465,13 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
       ),
     );
 
+    final body = view == DetailPanelView.sideChat ? SideChatSidebarView(sessionId: id) : scroll;
+    final switcher = _DetailViewSwitcher(
+      view: view,
+      sideChatCount: sideChatCount,
+      onChanged: (next) => ref.read(detailPanelViewProvider.notifier).select(next),
+    );
+
     switch (_mode) {
       case SessionDetailMode.page:
         return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -457,23 +480,64 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
             child: Scaffold(
               backgroundColor: Colors.transparent,
               // A phone on its side: clear of the cutout on both sides.
-              body: SideSafeArea(child: scroll),
+              body: SideSafeArea(
+                child: view == DetailPanelView.sideChat
+                    ? Column(
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.only(top: padding.top),
+                            child: SizedBox(
+                              height: _pageBarHeight,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                child: Row(
+                                  children: [
+                                    GlassIconButton(
+                                      icon: AppIcons.back,
+                                      tooltip: l10n.commonBack,
+                                      onPressed: () => Navigator.of(context).maybePop(),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: switcher),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          Expanded(child: body),
+                        ],
+                      )
+                    : scroll,
+              ),
             ),
           ),
         );
       case SessionDetailMode.panel:
         // A column of the home screen: the shell paints the page behind it.
+        if (view == DetailPanelView.sideChat) {
+          return Column(
+            children: [
+              Padding(padding: EdgeInsets.only(top: padding.top), child: bar),
+              Expanded(child: body),
+            ],
+          );
+        }
         return scroll;
       case SessionDetailMode.sheet:
         final drag = DetailSheetScope.maybeOf(context)?.dragArea;
-        final titleBar = SheetTitleBar(
-          l10n.hubSessionDetails,
-          actions: [SheetIconButton(icon: AppIcons.terminal, tooltip: l10n.hubTerminal, onPressed: _openTerminal)],
+        final titleBar = Padding(
+          padding: const EdgeInsets.fromLTRB(kSheetGutter, 8, 12, 4),
+          child: Row(
+            children: [
+              Expanded(child: switcher),
+              SheetIconButton(icon: AppIcons.terminal, tooltip: l10n.hubTerminal, onPressed: _openTerminal),
+            ],
+          ),
         );
         return Column(
           children: [
             drag?.call(titleBar) ?? titleBar,
-            Expanded(child: scroll),
+            Expanded(child: body),
           ],
         );
     }
@@ -484,9 +548,12 @@ class _SessionDetailPageState extends ConsumerState<SessionDetailPage> with Tick
 /// where the hero's text starts, [actions], and the key that folds the panel —
 /// on the window's corner, where the header's key brings it back.
 class DetailPanelBar extends StatelessWidget {
-  const DetailPanelBar({super.key, required this.height, this.actions = const []});
+  const DetailPanelBar({super.key, required this.height, this.title, this.actions = const []});
 
   final double height;
+
+  /// Optional custom title/switcher replacing the default 对话详情 label.
+  final Widget? title;
 
   /// Keys before the fold key.
   final List<Widget> actions;
@@ -502,15 +569,16 @@ class DetailPanelBar extends StatelessWidget {
           children: [
             const SizedBox(width: 12),
             Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  context.l10n.hubSessionDetails,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
+              child: title ??
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      context.l10n.hubSessionDetails,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
             ),
             for (final action in actions) ...[const SizedBox(width: 8), action],
             const SizedBox(width: 8),
@@ -520,6 +588,68 @@ class DetailPanelBar extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _DetailViewSwitcher extends StatelessWidget {
+  const _DetailViewSwitcher({
+    required this.view,
+    required this.sideChatCount,
+    required this.onChanged,
+  });
+
+  final DetailPanelView view;
+  final int sideChatCount;
+  final ValueChanged<DetailPanelView> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = DshColors.of(context);
+    final baseLabel = context.l10n.sideChatTabTitle;
+    final sideLabel = sideChatCount > 0 ? '$baseLabel ($sideChatCount)' : baseLabel;
+
+    Widget tab(String label, DetailPanelView target, {required bool leading}) {
+      final active = view == target;
+      return Semantics(
+        button: true,
+        selected: active,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChanged(target),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(leading ? 0 : 6, 4, 6, 4),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: active ? theme.colorScheme.onSurface : colors.textTertiary,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          tab(context.l10n.hubSessionDetails, DetailPanelView.details, leading: true),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text('|', style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary)),
+          ),
+          tab(sideLabel, DetailPanelView.sideChat, leading: false),
+        ],
+      ),
+    );
+  }
 }
 
 /// A fixed-height pinned header.

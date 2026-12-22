@@ -1,0 +1,31 @@
+# 划词追问 · 侧边聊天（Sidechat）
+
+## 使用
+
+1. 在 DSH 主对话（`ChatScreen`）的助手回答或用户消息里，长按拖选文字、公式（支持跨行内/块级公式，同一条消息内的代码块与表格也属于同一选区）。
+2. 精简后的选区工具栏只保留 **「复制」「追问这段」「更多」**（以及用户自行安装的原生插件 `message.actions`），屏蔽系统注入的第三方 `PROCESS_TEXT` 按钮。
+3. 点 **「追问这段」** 后，自动打开原本的右侧 **「对话详情」** 边栏并切到标题栏旁的 **「侧边聊天」** 视图（宽屏为右侧栏、中屏为底部 sheet、手机端为独立页并支持在顶栏与「对话详情」互切）。
+4. 第一条追问会自动带上：【选中的片段】（含 `$…$` / `$$…$$` LaTeX 定界）、【所在段落/相邻公式】、【当前完整回答】、【对应原提问】；界面中的用户气泡仅显示你输入的问题，凭据按 `maskSecrets` 脱敏。
+5. 所有侧边聊天记录按主对话 ID 持久化保存在本机应用目录（`sidechat/<sessionKey>.json`），**关闭侧边栏、切换会话或重启 App 后均会保留**，且不会混入主会话列表。打开「侧边聊天」列表可查看该主对话下的全部记录、点进去继续追问（若上次主机侧临时会话已释放，会自动携带选区上下文与历史追问续聊），也支持按条删除。
+
+## 适用范围与已知边界
+
+- 覆盖 **DSH 会话栈**的主对话：助手消息（Markdown，含公式/代码块/表格）与用户消息。外部 Agent 栈（Claude Code/Codex/ACP）暂未接入。
+- 侧边聊天记录保存在当前设备本地磁盘，不跨设备同步；主机侧仍使用 `ephemeral: true` 会话执行推理，不污染主会话列表、搜索、自动标题、自动恢复或默认模型设置。
+- 远程模式要求主机运行包含本分支 `runtime/patches/` 引擎补丁的 DSH 引擎/DSH Go；旧主机（官方 2.2.0）会提示主机版本不支持，不会创建持久会话。
+- Android 优先构建与测试；iOS / 鸿蒙未构建、未验证。
+
+## 实现概要
+
+- **引擎与客户端**：沿用本分支 `runtime/patches/` 的 `ephemeral` 会话补丁与 `packages/dsh_client` 的 `supportsEphemeralSessions` / `createSession(ephemeral: true)` / `cancel(dispose: true)`。
+- **持久化与状态**：`app/lib/state/sidechat_store.dart`（`SideChatStore` 原子 JSON 持久化、`SideChatController` 管理多条追问记录、流式回复、模型选择、并发发送锁与连接切换清理）、`app/lib/state/sidechat_context.dart`（上下文定位、截断、脱敏、首轮与续聊 prompt 组装）、`app/lib/state/math_syntax.dart`（纯 Dart 数学定界符扫描，避免 `state/` 反向依赖 `ui/`）。
+- **UI 接线**：
+  - `app/lib/ui/session/session_detail_page.dart`：在 `DetailPanelBar` / sheet / 手机页接入 `对话详情 | 侧边聊天` 切换。
+  - `app/lib/ui/session/sidechat_sidebar_view.dart`：侧边聊天列表（支持按条删除确认）与详情续聊视图。
+  - `app/lib/ui/chat/widgets/message_selection.dart`：精简选区工具栏。
+  - `app/lib/ui/chat/chat_screen.dart`：`_ask` 直接暂存草稿并打开右侧边栏的「侧边聊天」。
+  - `app/lib/l10n/parts/sidechat_*.arb`：已由 `python3 app/tool/l10n_merge.py` 合并并生成 `app/lib/l10n/gen/*`。
+
+## 构建与安装
+
+- `Sidechat APK` 手动 workflow 在 GitHub 托管 Ubuntu runner 上构建 arm64 并存测试包（`--side`，包名 `io.github.ccch1mneyyy.dsh_app.test`，名称「DSH Go 测试」）。

@@ -1,7 +1,7 @@
 # Tokenize only the title prefix; upstream splits the entire message to keep eight words (title-words.test.mjs).
 --- a/node_modules/@deepseek-ai/dsh-session-title/lib/index.js
 +++ b/node_modules/@deepseek-ai/dsh-session-title/lib/index.js
-@@ -61,7 +61,7 @@
+@@ -62,7 +62,7 @@
  */
  function fallbackSessionTitle(input, maxWords, maxBytes) {
  	assertPositiveInteger$1("maxWords", maxWords);
@@ -10,3 +10,11 @@
  }
  //#endregion
  //#region lib/types/index.js
+@@ -428,6 +428,7 @@
+ 	}
+ 	/** Schedule current-provider work; activation-time messages only request the fallback. */
+ 	async onUserMessage(session, event) {
++		if (session.header.ephemeral === true) return;
+ 		if (event.data.source.kind !== "user" || sessionTitleUserMessageOf(event) === void 0) return;
+ 		if (this.ownerFiber.state === 1) {
+ 			await this.ownerFiber.await();

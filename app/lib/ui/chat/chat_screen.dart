@@ -60,6 +60,7 @@ import '../../state/safe_mode_state.dart';
 import '../../state/session_modes.dart';
 import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
+import '../../state/sidechat_context.dart';
 import '../../state/slim_mode_state.dart';
 import '../../state/usage_state.dart';
 import '../../state/voice_state.dart';
@@ -126,6 +127,7 @@ import 'mention/mention_picker.dart';
 import 'mention/mention_text_controller.dart';
 import 'model_sheet.dart';
 import 'run_info.dart';
+import '../../state/sidechat_store.dart';
 import 'slash_palette.dart';
 import 'trajectory_sheet.dart';
 import 'usage_sheet.dart';
@@ -1031,6 +1033,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   void _quote(String sessionId, String passage) {
     ref.read(composerQuoteProvider.notifier).set(sessionId, passage);
     _focus.requestFocus();
+  }
+
+  /// 「追问这段」: stage a sidechat draft attached to the current main
+  /// conversation and switch the existing right sidebar to 侧边聊天.
+  void _ask(SideChatContext picked) {
+    final sessionId = ref.read(currentSessionProvider);
+    if (sessionId == null) return;
+    final chat = ref.read(chatProvider(sessionId));
+    final model =
+        chat.model ?? ref.read(pendingModelProvider) ?? ref.read(currentModelCatalogProvider)?.defaultSelection;
+    final cwd = ref.read(chatProvider(sessionId).notifier).header?.cwd;
+    ref.read(sideChatProvider(sessionId).notifier).openDraft(picked, initialModel: model, cwd: cwd);
+    ref.read(detailPanelViewProvider.notifier).select(DetailPanelView.sideChat);
+    SessionDetailPage.open(context, sessionId);
   }
 
   /// [message] into the composer, its leading quote back above it as the
@@ -2315,6 +2331,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                   onEditPrompt: _compose,
                                   onResend: _resend,
                                   onQuote: readOnly ? null : (passage) => _quote(sessionId, passage),
+                                  onAsk: readOnly ? null : _ask,
                                   onToast: _composerToast,
                                   onSwitchModel: readOnly ? null : _switchModel,
                                 ),

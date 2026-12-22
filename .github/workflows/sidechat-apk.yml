@@ -41,6 +41,14 @@ jobs:
           if [ -z "$sdkmanager_bin" ]; then sdkmanager_bin="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; fi
           yes | "$sdkmanager_bin" --licenses >/dev/null || true
           "$sdkmanager_bin" --install "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Locate installed Android NDK
+        run: |
+          set -euo pipefail
+          ndk="$(find /usr/local/lib/android/sdk "$HOME/Android" /opt/android-sdk -maxdepth 5 -type d -name '28.2.13676358' 2>/dev/null | head -n 1 || true)"
+          echo "Detected NDK: ${ndk:-<missing>}"
+          test -n "$ndk"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
       - name: Restore runtime download cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -51,6 +59,17 @@ jobs:
         run: bash runtime/build-runtime.sh arm64-v8a
       - name: Check runtime bundle
         run: python3 -I tooling/check_runtime_bundle.py arm64
+      - name: Free disk space before Android build
+        run: |
+          set -euo pipefail
+          du -sh runtime/.work runtime/.cache runtime/out/arm64-v8a 2>/dev/null || true
+          rm -rf runtime/.work runtime/.cache runtime/out/arm64-v8a/debug
+          sudo rm -rf /usr/local/lib/android/sdk/system-images /usr/local/lib/android/sdk/emulator /usr/local/lib/android/sdk/sources /usr/share/dotnet /opt/hostedtoolcache/CodeQL /usr/local/share/boost 2>/dev/null || true
+          if [ -d /usr/local/lib/android/sdk/ndk ]; then
+            find /usr/local/lib/android/sdk/ndk -mindepth 1 -maxdepth 1 -type d ! -name '28.2.13676358' -exec sudo rm -rf {} + 2>/dev/null || true
+          fi
+          sudo apt-get clean 2>/dev/null || true
+          df -h /
       - name: Flutter dependencies and Android path
         working-directory: app
         run: |

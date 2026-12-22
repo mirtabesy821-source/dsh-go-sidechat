@@ -96,7 +96,7 @@ class _FakeClient extends DshClient {
   }
 
   @override
-  Future<void> cancel(String sessionId) async {
+  Future<void> cancel(String sessionId, {bool dispose = false}) async {
     calls.add('cancel');
     cancels++;
     if (cancelError case final e?) throw e;

@@ -51407,6 +51407,150 @@ abstract class L10n {
   /// **'未命名会话'**
   String get autoResumeUntitled;
 
+  /// No description provided for @sideChatAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'追问这段'**
+  String get sideChatAsk;
+
+  /// No description provided for @sideChatTabTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'侧边聊天'**
+  String get sideChatTabTitle;
+
+  /// No description provided for @sideChatContextLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'选区上下文'**
+  String get sideChatContextLabel;
+
+  /// No description provided for @sideChatContextAttached.
+  ///
+  /// In zh, this message translates to:
+  /// **'已附带选区上下文'**
+  String get sideChatContextAttached;
+
+  /// No description provided for @sideChatInputHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'就选中的内容提问…'**
+  String get sideChatInputHint;
+
+  /// No description provided for @sideChatFollowUpHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续追问…'**
+  String get sideChatFollowUpHint;
+
+  /// No description provided for @sideChatHostUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前主机版本不支持侧边聊天，请升级主机端的 DSH Go/引擎'**
+  String get sideChatHostUnsupported;
+
+  /// No description provided for @sideChatUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法连接到主机，请稍后再试'**
+  String get sideChatUnavailable;
+
+  /// No description provided for @sideChatStartFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法发起侧边聊天'**
+  String get sideChatStartFailed;
+
+  /// No description provided for @sideChatSendFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送失败'**
+  String get sideChatSendFailed;
+
+  /// No description provided for @sideChatNotReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'侧边聊天尚未就绪，请稍后再试'**
+  String get sideChatNotReady;
+
+  /// No description provided for @sideChatEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在下方输入问题，选中的片段和对应上下文会自动附带并保存在这里。'**
+  String get sideChatEmptyHint;
+
+  /// No description provided for @sideChatExpandContext.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开选区上下文'**
+  String get sideChatExpandContext;
+
+  /// No description provided for @sideChatCollapseContext.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起选区上下文'**
+  String get sideChatCollapseContext;
+
+  /// No description provided for @sideChatStarting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在准备侧边聊天…'**
+  String get sideChatStarting;
+
+  /// No description provided for @sideChatThinking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在回应…'**
+  String get sideChatThinking;
+
+  /// No description provided for @sideChatDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除侧边聊天记录'**
+  String get sideChatDeleteTitle;
+
+  /// No description provided for @sideChatDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定删除「{title}」吗？删除后无法恢复。'**
+  String sideChatDeleteConfirm(String title);
+
+  /// No description provided for @sideChatListEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无侧边聊天记录'**
+  String get sideChatListEmptyTitle;
+
+  /// No description provided for @sideChatListEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在主对话中选中文字或公式，点击「追问这段」，记录会保存在这里。'**
+  String get sideChatListEmptyHint;
+
+  /// No description provided for @sideChatMessageCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 条消息'**
+  String sideChatMessageCount(int count);
+
+  /// No description provided for @sideChatTodayAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天 {time}'**
+  String sideChatTodayAt(String time);
+
+  /// No description provided for @sideChatDateAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{month}月{day}日 {time}'**
+  String sideChatDateAt(int month, int day, String time);
+
+  /// No description provided for @sideChatAnotherRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'另一条侧边聊天正在生成，请稍候…'**
+  String get sideChatAnotherRunning;
+
   /// No description provided for @slimTitle.
   ///
   /// In zh, this message translates to:

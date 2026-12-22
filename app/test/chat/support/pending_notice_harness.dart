@@ -35,7 +35,7 @@ class PendingNoticeClient extends DshClient {
   }
 
   @override
-  Future<void> cancel(String sessionId) async => calls.add('cancel:$sessionId');
+  Future<void> cancel(String sessionId, {bool dispose = false}) async => calls.add('cancel:$sessionId');
 
   @override
   Future<String> prompt(
