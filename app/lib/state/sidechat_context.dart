@@ -79,6 +79,28 @@ class SideChatContext {
   final bool paragraphFellBack;
   final bool streaming;
   final bool fromUser;
+
+  Map<String, Object?> toJson() => {
+    'selected': selected,
+    'paragraph': paragraph,
+    'answer': answer,
+    if (question != null) 'question': question,
+    'answerTruncated': answerTruncated,
+    'paragraphFellBack': paragraphFellBack,
+    'streaming': streaming,
+    'fromUser': fromUser,
+  };
+
+  factory SideChatContext.fromJson(Map<String, Object?> json) => SideChatContext(
+    selected: json['selected'] as String? ?? '',
+    paragraph: json['paragraph'] as String? ?? '',
+    answer: json['answer'] as String? ?? '',
+    question: json['question'] as String?,
+    answerTruncated: json['answerTruncated'] as bool? ?? false,
+    paragraphFellBack: json['paragraphFellBack'] as bool? ?? false,
+    streaming: json['streaming'] as bool? ?? false,
+    fromUser: json['fromUser'] as bool? ?? false,
+  );
 }
 
 /// The nearest user prompt before [selection]'s assistant message, in the
@@ -181,6 +203,31 @@ String buildSideChatPrompt(SideChatContext context, String question) {
     ..writeln(context.question ?? '（未找到对应的原提问。）')
     ..writeln()
     ..writeln('用户的问题：')
+    ..writeln(question.trim());
+  return out.toString().trimRight();
+}
+
+/// Builds the prompt used when continuing a restored sidechat thread whose
+/// previous host-side ephemeral session is no longer alive.
+String buildSideChatResumePrompt(
+  SideChatContext context,
+  List<({SideChatRole role, String text})> history,
+  String question,
+) {
+  if (history.isEmpty) return buildSideChatPrompt(context, question);
+  final out = StringBuffer()
+    ..writeln(buildSideChatPrompt(context, '').replaceFirst(RegExp(r'\n用户的问题：\s*$'), ''))
+    ..writeln()
+    ..writeln('【之前的追问记录】');
+  for (final turn in history) {
+    final speaker = turn.role == SideChatRole.user ? '用户' : '助手';
+    out
+      ..writeln('$speaker：')
+      ..writeln(turn.text.trim())
+      ..writeln();
+  }
+  out
+    ..writeln('用户的新问题：')
     ..writeln(question.trim());
   return out.toString().trimRight();
 }

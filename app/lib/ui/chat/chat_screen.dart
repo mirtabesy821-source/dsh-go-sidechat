@@ -127,7 +127,7 @@ import 'mention/mention_picker.dart';
 import 'mention/mention_text_controller.dart';
 import 'model_sheet.dart';
 import 'run_info.dart';
-import 'sidechat_panel.dart';
+import '../../state/sidechat_store.dart';
 import 'slash_palette.dart';
 import 'trajectory_sheet.dart';
 import 'usage_sheet.dart';
@@ -1035,23 +1035,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     _focus.requestFocus();
   }
 
-  /// 「追问这段」: open a temporary side chat carrying the selection context.
-  /// The main conversation's model is copied as its starting model; both the
-  /// main composer and its chat state stay untouched.
+  /// 「追问这段」: stage a sidechat draft attached to the current main
+  /// conversation and switch the existing right sidebar to 侧边聊天.
   void _ask(SideChatContext picked) {
     final sessionId = ref.read(currentSessionProvider);
-    final chat = sessionId == null ? null : ref.read(chatProvider(sessionId));
+    if (sessionId == null) return;
+    final chat = ref.read(chatProvider(sessionId));
     final model =
-        chat?.model ?? ref.read(pendingModelProvider) ?? ref.read(currentModelCatalogProvider)?.defaultSelection;
-    final cwd = sessionId == null ? null : ref.read(chatProvider(sessionId).notifier).header?.cwd;
-    unawaited(
-      openSideChat(
-        context,
-        sideChatContext: picked,
-        initialModel: model,
-        cwd: cwd,
-      ),
-    );
+        chat.model ?? ref.read(pendingModelProvider) ?? ref.read(currentModelCatalogProvider)?.defaultSelection;
+    final cwd = ref.read(chatProvider(sessionId).notifier).header?.cwd;
+    ref.read(sideChatProvider(sessionId).notifier).openDraft(picked, initialModel: model, cwd: cwd);
+    ref.read(detailPanelViewProvider.notifier).select(DetailPanelView.sideChat);
+    SessionDetailPage.open(context, sessionId);
   }
 
   /// [message] into the composer, its leading quote back above it as the

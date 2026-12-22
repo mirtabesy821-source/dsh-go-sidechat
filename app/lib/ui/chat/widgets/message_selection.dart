@@ -15,10 +15,8 @@ import '../../../desktop/platform.dart';
 import '../../../desktop/ui/right_click.dart';
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
-import '../../speech/speech_ui.dart';
 import '../../theme/theme.dart';
 import '../secret_mask.dart';
-import 'message_menu.dart';
 
 /// A message's text, selectable where it is: a long-press selects the word
 /// under the finger, the handles drag the range. The toolbar over the
@@ -135,35 +133,12 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
   }
 
   Widget _toolbar(BuildContext context, SelectableRegionState region) {
-    final system = region.contextMenuButtonItems;
-    ContextMenuButtonItem? item(ContextMenuButtonType type) => system.where((i) => i.type == type).firstOrNull;
-    const ours = {ContextMenuButtonType.copy, ContextMenuButtonType.share, ContextMenuButtonType.selectAll};
+    final copy = region.contextMenuButtonItems.where((i) => i.type == ContextMenuButtonType.copy).firstOrNull;
     final selected = _selected;
     final some = selected.trim().isNotEmpty;
-    final onQuote = widget.onQuote;
     final onAsk = widget.onAsk;
-    final onEdit = widget.onEdit;
-    final onMore = widget.onMore;
-    final more = onMore == null
-        ? null
-        : ContextMenuButtonItem(
-            label: context.l10n.commonMore,
-            onPressed: () {
-              region.clearSelection();
-              onMore();
-            },
-          );
     return glassSelectionToolbar(context, region.contextMenuAnchors, [
-      if (onEdit != null)
-        ContextMenuButtonItem(
-          label: MessageAction.edit.label,
-          onPressed: () {
-            region.hideToolbar();
-            region.clearSelection();
-            onEdit();
-          },
-        ),
-      ?item(ContextMenuButtonType.copy),
+      ?copy,
       if (some && onAsk != null)
         ContextMenuButtonItem(
           label: context.l10n.sideChatAsk,
@@ -172,30 +147,6 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
             onAsk(selected);
           },
         ),
-      if (some && onQuote != null)
-        ContextMenuButtonItem(
-          label: MessageAction.quote.label,
-          onPressed: () {
-            region.clearSelection();
-            onQuote(selected);
-          },
-        ),
-      // Keep the full menu visible when edit takes a slot on a narrow screen.
-      if (onEdit != null) ?more,
-      ?item(ContextMenuButtonType.share),
-      if (some && !isDesktop)
-        ContextMenuButtonItem(
-          label: MessageAction.readAloud.label,
-          onPressed: () {
-            region.hideToolbar();
-            // Its own id: another passage starts over, the same one stops.
-            readAloudReply(this.context, 'selection:$selected', speakableSelection(selected, widget.text));
-          },
-        ),
-      if (onEdit == null) ?more,
-      if (some) ...?widget.extraActions?.call(selected, region.clearSelection),
-      ?item(ContextMenuButtonType.selectAll),
-      ...system.where((i) => !ours.contains(i.type)),
     ]);
   }
 
