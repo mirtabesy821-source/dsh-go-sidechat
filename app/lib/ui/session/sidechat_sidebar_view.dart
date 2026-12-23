@@ -7,12 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../state/composer_quote.dart';
 import '../../state/models_state.dart';
 import '../../state/sidechat_context.dart';
 import '../../state/sidechat_store.dart';
 import '../chat/model_sheet.dart';
 import '../chat/render/markdown_body.dart';
+import '../chat/secret_mask.dart';
 import '../chat/widgets/message_selection.dart';
+import '../chat/widgets/quote_chip.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 
@@ -229,6 +232,15 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
   final _input = TextEditingController();
   final _focus = FocusNode();
   bool _contextExpanded = false;
+  String? _quote;
+
+  @override
+  void didUpdateWidget(_SideChatThreadView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.thread?.id != widget.thread?.id || (oldWidget.thread == null) != (widget.thread == null)) {
+      _quote = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -237,12 +249,21 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
     super.dispose();
   }
 
+  void _quoteSnippet(String passage) {
+    final normalized = normalizeQuote(passage);
+    if (normalized.isEmpty) return;
+    setState(() => _quote = normalized);
+    _focus.requestFocus();
+  }
+
   void _send() {
-    final text = _input.text.trim();
-    if (text.isEmpty || !widget.controller.canAcceptSend) return;
+    final typed = _input.text.trim();
+    final quote = _quote;
+    if ((typed.isEmpty && quote == null) || !widget.controller.canAcceptSend) return;
+    final sent = quote == null ? typed : withQuote(quote, typed);
     _input.clear();
-    setState(() {});
-    unawaited(widget.controller.sendMessage(text));
+    setState(() => _quote = null);
+    unawaited(widget.controller.sendMessage(sent));
   }
 
   @override
@@ -265,10 +286,10 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
       if (thread != null)
         for (final msg in thread.messages)
           if (msg.role == SideChatRole.user)
-            _UserBubble(text: msg.text)
+            _UserBubble(text: msg.text, onQuote: _quoteSnippet)
           else
-            _AssistantBubble(text: msg.text, error: msg.error),
-      if (isBusy && state.streamingText.isNotEmpty) _AssistantBubble(text: state.streamingText),
+            _AssistantBubble(text: msg.text, error: msg.error, onQuote: _quoteSnippet),
+      if (isBusy && state.streamingText.isNotEmpty) _AssistantBubble(text: state.streamingText, live: true),
       if (isBusy) _ThinkingRow(label: state.checking ? l10n.sideChatStarting : l10n.sideChatThinking),
     ];
 
@@ -369,6 +390,14 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
                     ),
                   ),
           ),
+          if (_quote != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: QuoteChip(quote: _quote!, onRemove: () => setState(() => _quote = null)),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
             child: Row(
@@ -409,7 +438,7 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
                 else
                   IconButton.filled(
                     tooltip: l10n.commonSend,
-                    onPressed: !anyBusy && _input.text.trim().isNotEmpty ? _send : null,
+                    onPressed: !anyBusy && (_input.text.trim().isNotEmpty || _quote != null) ? _send : null,
                     icon: const Icon(AppIcons.send, size: 20),
                   ),
               ],
@@ -474,13 +503,16 @@ class _ContextQuoteCard extends StatelessWidget {
 }
 
 class _UserBubble extends StatelessWidget {
-  const _UserBubble({required this.text});
+  const _UserBubble({required this.text, this.onQuote});
 
   final String text;
+  final ValueChanged<String>? onQuote;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final (:quote, :body) = splitQuote(text);
+    final shownBody = quote == null ? text : body;
     return Align(
       alignment: Alignment.centerRight,
       child: Container(
@@ -490,9 +522,22 @@ class _UserBubble extends StatelessWidget {
           color: theme.colorScheme.primary.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(AppShape.lg),
         ),
-        child: MessageSelection(
-          text: text,
-          child: Text(text, style: theme.textTheme.bodyMedium?.copyWith(height: 1.45)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (quote != null)
+              Padding(
+                padding: EdgeInsets.only(bottom: shownBody.isEmpty ? 0 : 6),
+                child: BubbleQuote(maskSecrets(quote, mark: '•')),
+              ),
+            if (shownBody.isNotEmpty)
+              MessageSelection(
+                text: shownBody,
+                onQuote: onQuote,
+                child: Text(shownBody, style: theme.textTheme.bodyMedium?.copyWith(height: 1.45)),
+              ),
+          ],
         ),
       ),
     );
@@ -500,10 +545,12 @@ class _UserBubble extends StatelessWidget {
 }
 
 class _AssistantBubble extends StatelessWidget {
-  const _AssistantBubble({required this.text, this.error});
+  const _AssistantBubble({required this.text, this.error, this.onQuote, this.live = false});
 
   final String text;
   final String? error;
+  final ValueChanged<String>? onQuote;
+  final bool live;
 
   @override
   Widget build(BuildContext context) {
@@ -514,7 +561,12 @@ class _AssistantBubble extends StatelessWidget {
         if (text.trim().isNotEmpty)
           MessageSelection(
             text: text,
-            child: MarkdownBody(text: text),
+            onQuote: onQuote,
+            live: live,
+            // Selection belongs to MessageSelection above; keeping MarkdownBody
+            // non-selectable prevents a nested SelectionArea from shadowing the
+            // quote toolbar and first-line ordering delegate.
+            child: MarkdownBody(text: text, streaming: live, selectable: false),
           ),
         if (error != null && error!.trim().isNotEmpty) ...[
           if (text.trim().isNotEmpty) const SizedBox(height: 6),

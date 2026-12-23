@@ -20,8 +20,9 @@ import '../secret_mask.dart';
 
 /// A message's text, selectable where it is: a long-press selects the word
 /// under the finger, the handles drag the range. The toolbar over the
-/// selection keeps copy, 「追问这段」 ([onAsk]), more ([onMore], the message
-/// menu), and plugin [extraActions], omitting OS-injected PROCESS_TEXT actions.
+/// selection keeps copy, quote ([onQuote]), 「追问这段」 ([onAsk]), more
+/// ([onMore], the message menu), and plugin [extraActions], omitting
+/// OS-injected PROCESS_TEXT actions.
 ///
 /// It copies what is drawn (a masked credential stays masked; the eye shows it,
 /// the menu's 「复制」 takes the original).
@@ -135,6 +136,7 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
     final copy = region.contextMenuButtonItems.where((i) => i.type == ContextMenuButtonType.copy).firstOrNull;
     final selected = _selected;
     final some = selected.trim().isNotEmpty;
+    final onQuote = widget.onQuote;
     final onAsk = widget.onAsk;
     final onMore = widget.onMore;
     final more = onMore == null
@@ -148,6 +150,14 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
           );
     return glassSelectionToolbar(context, region.contextMenuAnchors, [
       ?copy,
+      if (some && onQuote != null)
+        ContextMenuButtonItem(
+          label: context.l10n.chatQuote,
+          onPressed: () {
+            region.clearSelection();
+            onQuote(selected);
+          },
+        ),
       if (some && onAsk != null)
         ContextMenuButtonItem(
           label: context.l10n.sideChatAsk,
@@ -205,14 +215,16 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
       selectionControls: glassSelectionControls,
       onSelectionChanged: _onSelectionChanged,
       contextMenuBuilder: _toolbar,
-      child: Builder(
-        builder: (context) {
-          _edgeSelection
-            ..scrollable = scrollable
-            ..status = SelectableRegionSelectionStatusScope.maybeOf(context)!;
-          return SelectionContainer(delegate: _edgeSelection, child: content);
-        },
-      ),
+      child: scrollable == null
+          ? content
+          : Builder(
+              builder: (context) {
+                _edgeSelection
+                  ..scrollable = scrollable
+                  ..status = SelectableRegionSelectionStatusScope.maybeOf(context)!;
+                return SelectionContainer(delegate: _edgeSelection, child: content);
+              },
+            ),
     );
     // Prevent RightClickAsLongPress from double-firing the message menu on top of SelectionArea.
     return isDesktop ? TakesRightClick(child: area) : area;
@@ -222,7 +234,7 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
 /// Inline messages have the inverse of Flutter's usual selection/scroll
 /// nesting: the list owns the scroll position, each message its own selection.
 class _MessageEdgeSelection extends StaticSelectionContainerDelegate {
-  ScrollableState? scrollable;
+  late ScrollableState scrollable;
   late ValueListenable<SelectableRegionSelectionStatus> status;
   bool _stepping = false;
 
@@ -289,8 +301,7 @@ class _MessageEdgeSelection extends StaticSelectionContainerDelegate {
   @override
   SelectionResult dispatchSelectionEvent(SelectionEvent event) {
     final result = super.dispatchSelectionEvent(event);
-    final scrollable = this.scrollable;
-    if (scrollable == null || event is! SelectionEdgeUpdateEvent || result == SelectionResult.pending) return result;
+    if (event is! SelectionEdgeUpdateEvent || result == SelectionResult.pending) return result;
 
     final viewport = scrollable.context.findRenderObject()! as RenderBox;
     final y = viewport.globalToLocal(event.globalPosition).dy;
