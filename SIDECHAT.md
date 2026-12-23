@@ -26,6 +26,8 @@
   - `app/lib/ui/chat/chat_screen.dart`：`_ask` 直接暂存草稿并打开右侧边栏的「侧边聊天」。
   - `app/lib/l10n/parts/sidechat_*.arb`：已由 `python3 app/tool/l10n_merge.py` 合并并生成 `app/lib/l10n/gen/*`。
 
-## 构建与安装
+## 构建与安装（固定签名 + 应用内原地覆盖更新）
 
 - `Sidechat APK` 手动 workflow 在 GitHub 托管 Ubuntu runner 上构建 arm64 并存测试包（`--side`，包名 `io.github.ccch1mneyyy.dsh_app.test`，名称「DSH Go 测试」）。
+- **固定签名**：workflow 从仓库 Secrets（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）读取固定发布证书并用 `apksigner` 校验，确保后续版本可直接覆盖安装，保留全部本地配置与 `sidechat/` 聊天记录。
+- **应用内更新与增量补丁**：打包时通过 `--dart-define=DSH_UPDATE_REPO=<owner/repo>` 与 `--dart-define=DSH_UPDATE_MIRROR=` 将内置更新器指向本仓库 GitHub Releases（并保留 `ghfast.top` / `gh-proxy.com` 加速回退），发版时由 `tooling/release_assets.py` 自动生成 `update.json`、`SHA256SUMS` 与 `.dshdelta` 增量补丁。新版本发布后，在手机端 **设置 → 关于 → 检查更新** 即可一键原地升级（每次发版递增 `build_name`，例如 `2.2.0-sidechat.6` → `2.2.0-sidechat.7`）。

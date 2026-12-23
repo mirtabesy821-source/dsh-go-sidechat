@@ -287,4 +287,68 @@ void main() {
       );
     });
   });
+
+  group('fork repository override (DSH_UPDATE_REPO)', () {
+    const forkRepo = 'mirtabesy821-source/dsh-go-sidechat';
+    const forkManifest = 'https://github.com/$forkRepo/releases/latest/download/update.json';
+    const forkApi = 'https://api.github.com/repos/$forkRepo/releases/latest';
+    const forkApkName = 'dsh-go-2.2.0-sidechat.6-arm64.apk';
+    const forkApkUrl = 'https://github.com/$forkRepo/releases/download/v2.2.0-sidechat.6/$forkApkName';
+    final sources = buildUpdateSources(repo: forkRepo);
+
+    test('drops upstream dl.chimneys.ai by default and queries the fork', () {
+      expect(sources.feed, isNull);
+      expect(sources.mirrors.map((m) => m.id), ['github', 'ghfast', 'gh-proxy']);
+      final endpoints = sources.metadataEndpoints();
+      expect(endpoints.map((e) => e.id), ['manifest:github', 'api', 'manifest:ghfast', 'manifest:gh-proxy']);
+      expect(endpoints.map((e) => e.url.toString()), [
+        forkManifest,
+        forkApi,
+        'https://ghfast.top/$forkManifest',
+        'https://gh-proxy.com/$forkManifest',
+      ]);
+      expect([for (final e in endpoints) e.url.host], isNot(contains('dl.chimneys.ai')));
+    });
+
+    test('downloads fork release assets through GitHub and public accelerators', () {
+      final urls = sources.downloadUrls([Uri.parse(forkApkUrl)]);
+      expect(urls.map((u) => u.url.toString()), [
+        forkApkUrl,
+        'https://ghfast.top/$forkApkUrl',
+        'https://gh-proxy.com/$forkApkUrl',
+      ]);
+    });
+
+    test('validates owner/repo slugs and falls back when malformed', () {
+      expect(normalizeUpdateRepo(' /owner/repo/ '), 'owner/repo');
+      expect(normalizeUpdateRepo(''), isNull);
+      expect(normalizeUpdateRepo('not-a-repo'), isNull);
+      expect(normalizeUpdateRepo('https://github.com/a/b'), isNull);
+      expect(buildUpdateSources(repo: 'invalid').feed.toString(), _dlFeed);
+    });
+
+    test('checker reads fork update.json with sidechat pre-release version', () async {
+      final manifest = jsonEncode({
+        'schema': 1,
+        'version': '2.2.0-sidechat.6+12230315',
+        'tag': 'v2.2.0-sidechat.6',
+        'title': 'DSH Go Sidechat 2.2.0-sidechat.6',
+        'assets': {
+          'arm64': {
+            'name': forkApkName,
+            'size': 185000000,
+            'sha256': '3b' * 32,
+            'url': forkApkUrl,
+          },
+        },
+      });
+      final http = FakeHttp({forkManifest: (_, _) => textResponse(manifest)});
+      final result = await UpdateChecker(http: http, sources: sources).check();
+      expect(http.urls, [forkManifest]);
+      final found = result as CheckFound;
+      expect(found.endpoint.id, 'manifest:github');
+      expect(found.release.version.toString(), '2.2.0-sidechat.6+12230315');
+      expect(found.release.apks[ApkFlavor.arm64]!.url.toString(), forkApkUrl);
+    });
+  });
 }

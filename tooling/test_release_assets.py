@@ -186,7 +186,10 @@ class ReleaseBuildTest(unittest.TestCase):
 
     def test_package_matches_channel(self):
         check_package("release", "arm64", "io.github.ccch1mneyyy.dsh_app")
+        check_package("side", "arm64", "io.github.ccch1mneyyy.dsh_app.test")
         check_package("run", "arm64", "io.github.ccch1mneyyy.dsh_app.run")
+        with self.assertRaisesRegex(ReleaseError, "expected 'io.github.ccch1mneyyy.dsh_app.test'"):
+            check_package("side", "arm64", "io.github.ccch1mneyyy.dsh_app")
         with self.assertRaisesRegex(ReleaseError, "expected 'io.github.ccch1mneyyy.dsh_app.run'"):
             check_package("run", "arm64", "io.github.ccch1mneyyy.dsh_app")
         with self.assertRaisesRegex(ReleaseError, "expected 'io.github.ccch1mneyyy.dsh_app'"):

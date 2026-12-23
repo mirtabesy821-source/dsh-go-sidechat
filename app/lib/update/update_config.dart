@@ -6,6 +6,9 @@
 /// The GitHub API backs up its manifest; public accelerators are a last resort.
 ///
 /// Build-time overrides (no code change needed):
+/// - `--dart-define=DSH_UPDATE_REPO=owner/repo` points in-app update checks and
+///   downloads at a fork's GitHub Releases (and drops the upstream
+///   `dl.chimneys.ai` mirror unless `DSH_UPDATE_MIRROR` is also set);
 /// - `--dart-define=DSH_UPDATE_CHANNEL=run` locks the build to the public
 ///   preview track (`dl.chimneys.ai/run/update.json`, no GitHub or mirrors);
 /// - `--dart-define=DSH_BETA_CHANNEL_ORIGIN=https://example.com` moves the beta
@@ -18,23 +21,42 @@
 ///   replaces the public GitHub accelerator list (empty string = none).
 library;
 
-/// GitHub repository the releases live in.
+/// Official upstream GitHub repository (used for project links, star prompts,
+/// and `community.json`, and as the default release repository).
 const updateRepo = 'ccch1mneyyy/dsh-go';
+
+const _repoDefine = String.fromEnvironment('DSH_UPDATE_REPO');
+final _repoSlugPattern = RegExp(r'^[0-9A-Za-z._-]+/[0-9A-Za-z._-]+$');
+
+/// Validates an `owner/repo` slug for [DSH_UPDATE_REPO]; null when empty or
+/// malformed.
+String? normalizeUpdateRepo(String raw) {
+  final trimmed = raw.trim().replaceAll(RegExp(r'^/+|/+$'), '');
+  return _repoSlugPattern.hasMatch(trimmed) ? trimmed : null;
+}
+
+/// GitHub repository in-app updates read releases from. Defaults to
+/// [updateRepo] unless overridden at build time via `DSH_UPDATE_REPO`.
+final updateReleaseRepo = normalizeUpdateRepo(_repoDefine) ?? updateRepo;
+
+/// `releases/latest` of the REST API for [repo].
+Uri githubLatestApiFor(String repo) => Uri.parse('https://api.github.com/repos/$repo/releases/latest');
 
 /// `releases/latest` of the REST API: tag, notes, assets with sizes and
 /// SHA-256 digests. Unauthenticated: 60 requests per hour per IP.
-final githubLatestApi = Uri.parse('https://api.github.com/repos/$updateRepo/releases/latest');
+final githubLatestApi = githubLatestApiFor(updateReleaseRepo);
 
 /// The latest release's page, for "open in browser".
-final githubReleasesPage = Uri.parse('https://github.com/$updateRepo/releases/latest');
+final githubReleasesPage = Uri.parse('https://github.com/$updateReleaseRepo/releases/latest');
 
 /// A file attached to the latest release. github.com redirects to the asset
 /// CDN; not rate limited like the API and reachable through download mirrors.
-Uri githubLatestAsset(String name) => Uri.parse('https://github.com/$updateRepo/releases/latest/download/$name');
+Uri githubLatestAsset(String name, {String? repo}) =>
+    Uri.parse('https://github.com/${repo ?? updateReleaseRepo}/releases/latest/download/$name');
 
 /// A file attached to the release tagged [tag].
-Uri githubReleaseAsset(String tag, String name) =>
-    Uri.parse('https://github.com/$updateRepo/releases/download/$tag/$name');
+Uri githubReleaseAsset(String tag, String name, {String? repo}) =>
+    Uri.parse('https://github.com/${repo ?? updateReleaseRepo}/releases/download/$tag/$name');
 
 /// The share host (services/share-worker). It serves the beta channel under
 /// `/beta/`; public files come from [updateDownloadOrigin].
@@ -116,15 +138,15 @@ class UpdateMirror {
   /// Rewrites a github.com URL to go through this mirror. URLs on other hosts
   /// (a self-hosted CDN) are not touched: the result is null. A copy of the
   /// release files only has tagged releases' files (not `releases/latest`).
-  Uri? rewrite(Uri url) {
+  Uri? rewrite(Uri url, {String? repo}) {
     if (url.host != 'github.com') return null;
     if (releases case final base?) {
       final segments = url.pathSegments;
-      final repo = updateRepo.split('/');
+      final repoParts = (repo ?? updateReleaseRepo).split('/');
       final tagged =
           segments.length == 6 &&
-          segments[0] == repo[0] &&
-          segments[1] == repo[1] &&
+          segments[0] == repoParts[0] &&
+          segments[1] == repoParts[1] &&
           segments[2] == 'releases' &&
           segments[3] == 'download' &&
           segments[4].startsWith('v') &&
@@ -148,7 +170,7 @@ const publicMirrors = [
 ];
 
 const _unset = '\u0000';
-const _mirrorDefine = String.fromEnvironment('DSH_UPDATE_MIRROR', defaultValue: updateDownloadOrigin);
+const _mirrorDefine = String.fromEnvironment('DSH_UPDATE_MIRROR', defaultValue: _unset);
 const _feedDefine = String.fromEnvironment('DSH_UPDATE_FEED', defaultValue: _unset);
 const _mirrorsDefine = String.fromEnvironment('DSH_UPDATE_MIRRORS', defaultValue: _unset);
 const _channelDefine = String.fromEnvironment('DSH_UPDATE_CHANNEL');
@@ -160,7 +182,8 @@ bool get isRunUpdateChannel => _channelDefine.trim().toLowerCase() == runUpdateC
 
 /// The configuration the app ships with (see the library comment for overrides).
 UpdateSources defaultUpdateSources() => buildUpdateSources(
-  mirror: _mirrorDefine,
+  repo: updateReleaseRepo,
+  mirror: _mirrorDefine == _unset ? null : _mirrorDefine,
   feed: _feedDefine == _unset ? null : _feedDefine,
   accelerators: _mirrorsDefine == _unset ? null : _mirrorsDefine,
   updateChannel: _channelDefine,
@@ -168,21 +191,26 @@ UpdateSources defaultUpdateSources() => buildUpdateSources(
   channelOrigin: _betaOriginDefine,
 );
 
-/// [defaultUpdateSources] from the defines' values: [mirror] is the origin of
-/// a copy of the release files ('' = none); [feed] another manifest to ask
-/// (null = the mirror's, '' = none); [accelerators] a comma list replacing
+/// [defaultUpdateSources] from the defines' values: [repo] is the GitHub
+/// `owner/repo` hosting releases (default [updateReleaseRepo]); [mirror] is
+/// the origin of a copy of the release files (null = [updateDownloadOrigin]
+/// for [updateRepo], none for forks; '' = none); [feed] another manifest to
+/// ask (null = the mirror's, '' = none); [accelerators] a comma list replacing
 /// [publicMirrors] (null = keep them); [updateChannel] `'run'` pins updates
 /// strictly to `<mirror>/run/update.json` (no GitHub, no mirrors, no beta
 /// token); [channelToken] turns on the beta channel at [channelOrigin] ('' = off).
 UpdateSources buildUpdateSources({
-  String mirror = updateDownloadOrigin,
+  String? repo,
+  String? mirror,
   String? feed,
   String? accelerators,
   String updateChannel = '',
   String channelToken = '',
   String channelOrigin = updateMirrorOrigin,
 }) {
-  final origin = mirror.trim().replaceFirst(RegExp(r'/+$'), '');
+  final effectiveRepo = (repo == null ? null : normalizeUpdateRepo(repo)) ?? updateReleaseRepo;
+  final effectiveMirror = mirror ?? (effectiveRepo == updateRepo ? updateDownloadOrigin : '');
+  final origin = effectiveMirror.trim().replaceFirst(RegExp(r'/+$'), '');
   if (updateChannel.trim().toLowerCase() == runUpdateChannel) {
     final runFeedUrl = feed ?? (origin.isEmpty ? '' : '$origin$runUpdateFeedPath');
     return UpdateSources(
@@ -190,6 +218,7 @@ UpdateSources buildUpdateSources({
       feed: runFeedUrl.isEmpty ? null : Uri.tryParse(runFeedUrl),
       useGithubApi: false,
       mirrors: const [],
+      repo: effectiveRepo,
     );
   }
   final own = origin.isEmpty ? null : UpdateMirror.selfHosted(origin);
@@ -204,6 +233,7 @@ UpdateSources buildUpdateSources({
     channel: UpdateChannel.tryCreate(token: channelToken, origin: channelOrigin),
     feed: feedUrl.isEmpty ? null : Uri.tryParse(feedUrl),
     mirrors: [?own, UpdateMirror.github, ...public],
+    repo: effectiveRepo,
   );
 }
 
@@ -249,18 +279,30 @@ class UpdateEndpoint {
 /// accelerators. A previously selected accelerator wins ties among accelerators.
 /// Downloads use the asset URL and its configured mirrors as before.
 class UpdateSources {
-  const UpdateSources({this.channel, this.feed, this.useGithubApi = true, this.mirrors = const [UpdateMirror.github]});
+  const UpdateSources({
+    this.channel,
+    this.feed,
+    this.useGithubApi = true,
+    this.mirrors = const [UpdateMirror.github],
+    this.repo,
+  });
 
   final UpdateChannel? channel;
   final Uri? feed;
   final bool useGithubApi;
   final List<UpdateMirror> mirrors;
 
+  /// GitHub `owner/repo` whose releases this source queries (null = [updateReleaseRepo]).
+  final String? repo;
+
+  String get _effectiveRepo => repo ?? updateReleaseRepo;
+
   List<UpdateEndpoint> metadataEndpoints({String? preferred}) {
+    final targetRepo = _effectiveRepo;
     final manifests = [
       if (feed case final feed?) UpdateEndpoint(id: 'feed', kind: EndpointKind.manifest, url: feed, mirrorId: null),
       for (final mirror in mirrors)
-        if (mirror.rewrite(githubLatestAsset(updateManifestName)) case final url?)
+        if (mirror.rewrite(githubLatestAsset(updateManifestName, repo: targetRepo), repo: targetRepo) case final url?)
           UpdateEndpoint(id: 'manifest:${mirror.id}', kind: EndpointKind.manifest, url: url, mirrorId: mirror.id),
     ];
     return [
@@ -274,7 +316,12 @@ class UpdateSources {
         ),
       ...manifests.where((e) => !e.isAccelerator),
       if (useGithubApi)
-        UpdateEndpoint(id: 'api', kind: EndpointKind.githubApi, url: githubLatestApi, mirrorId: UpdateMirror.github.id),
+        UpdateEndpoint(
+          id: 'api',
+          kind: EndpointKind.githubApi,
+          url: githubLatestApiFor(targetRepo),
+          mirrorId: UpdateMirror.github.id,
+        ),
       ..._preferFirst(manifests.where((e) => e.isAccelerator).toList(), (e) => e.id == preferred),
     ];
   }
@@ -283,6 +330,7 @@ class UpdateSources {
   /// fallbacks), expanded through the mirrors with [preferredMirror] first.
   /// Non-GitHub URLs are used as they are; the beta channel's carry its token.
   List<DownloadUrl> downloadUrls(List<Uri> urls, {String? preferredMirror}) {
+    final targetRepo = _effectiveRepo;
     final ordered = _preferFirst(mirrors, (m) => m.id == preferredMirror);
     final seen = <Uri>{};
     final out = <DownloadUrl>[];
@@ -296,7 +344,7 @@ class UpdateSources {
         continue;
       }
       for (final mirror in ordered) {
-        final rewritten = mirror.rewrite(url);
+        final rewritten = mirror.rewrite(url, repo: targetRepo);
         if (rewritten != null && seen.add(rewritten)) {
           out.add(DownloadUrl(rewritten, mirrorId: mirror.id, label: mirror.label));
         }

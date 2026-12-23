@@ -41,9 +41,13 @@ from build_number import MAX_VERSION_CODE, decode
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FLAVORS = ("arm64", "x64")
 FLAVOR_ABI = {"arm64": "arm64-v8a", "x64": "x86_64"}
-CHANNEL_PACKAGES = {"release": "io.github.ccch1mneyyy.dsh_app", "run": "io.github.ccch1mneyyy.dsh_app.run"}
-CHANNEL_PREFIX = {"release": "dsh-go", "run": "dsh-run"}
-CHANNEL_TITLE = {"release": "DSH Go", "run": "DSH Run"}
+CHANNEL_PACKAGES = {
+    "release": "io.github.ccch1mneyyy.dsh_app",
+    "side": "io.github.ccch1mneyyy.dsh_app.test",
+    "run": "io.github.ccch1mneyyy.dsh_app.run",
+}
+CHANNEL_PREFIX = {"release": "dsh-go", "side": "dsh-go", "run": "dsh-run"}
+CHANNEL_TITLE = {"release": "DSH Go", "side": "DSH Go Sidechat", "run": "DSH Run"}
 REPO = "ccch1mneyyy/dsh-go"
 VERSION_RE = re.compile(r"^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:\+(\d+))?$")
 BADGING_RE = re.compile(r"^package: .*?\bversionCode='(\d*)' versionName='([^']*)'", re.MULTILINE)
@@ -148,18 +152,18 @@ def sha256(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def gh(*args: str) -> str:
-    run = subprocess.run(["gh", *args, "--repo", REPO], capture_output=True, text=True)
+def gh(*args: str, repo: str = REPO) -> str:
+    run = subprocess.run(["gh", *args, "--repo", repo], capture_output=True, text=True)
     if run.returncode:
         raise ReleaseError(f"gh {' '.join(args[:2])} failed: {run.stderr.strip()} (--delta-from 0 makes no patches)")
     return run.stdout
 
 
-def previous_releases(tag: str, count: int) -> list[str]:
+def previous_releases(tag: str, count: int, *, repo: str = REPO) -> list[str]:
     """The tags of the [count] newest published releases other than [tag]. A stable release
     patches from stable ones only: pre-releases (the DSH Run line among them) ship other APKs."""
     releases = json.loads(
-        gh("release", "list", "--exclude-drafts", "--limit", "50", "--json", "tagName,publishedAt,isPrerelease")
+        gh("release", "list", "--exclude-drafts", "--limit", "50", "--json", "tagName,publishedAt,isPrerelease", repo=repo)
     )
     releases.sort(key=lambda r: r["publishedAt"], reverse=True)
     stable = "-" not in tag
@@ -176,13 +180,25 @@ def listed(sums: pathlib.Path, name: str) -> str | None:
     return None
 
 
-def published_apk(tag: str, cache: pathlib.Path) -> pathlib.Path:
+def published_apk(tag: str, cache: pathlib.Path, *, repo: str = REPO) -> pathlib.Path:
     """[tag]'s arm64 APK from its GitHub release, kept in [cache], as the
     release's SHA256SUMS says it is."""
     name = f"dsh-go-{tag.removeprefix('v')}-arm64.apk"
     apk, sums = cache / tag / name, cache / tag / "SHA256SUMS"
     if not (apk.is_file() and listed(sums, name) == sha256(apk)):
-        gh("release", "download", tag, "--pattern", name, "--pattern", "SHA256SUMS", "--dir", str(cache / tag), "--clobber")
+        gh(
+            "release",
+            "download",
+            tag,
+            "--pattern",
+            name,
+            "--pattern",
+            "SHA256SUMS",
+            "--dir",
+            str(cache / tag),
+            "--clobber",
+            repo=repo,
+        )
         if listed(sums, name) != sha256(apk):
             raise ReleaseError(f"{tag}: {name} doesn't match the release's SHA256SUMS")
     return apk
@@ -282,9 +298,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--channel",
-        choices=("release", "run"),
+        choices=("release", "side", "run"),
         default="release",
-        help="release (DSH Go, default) or run (standalone DSH Run preview track)",
+        help="release (DSH Go, default), side (DSH Go Sidechat .test), or run (standalone DSH Run preview track)",
+    )
+    parser.add_argument(
+        "--repo",
+        default=REPO,
+        help=f"GitHub owner/repo hosting releases (default: {REPO})",
     )
     parser.add_argument(
         "--version",
@@ -299,7 +320,12 @@ def main() -> None:
         type=int,
         default=3,
         metavar="N",
-        help="patches from the N newest earlier arm64 APKs (GitHub for release; local run cache for run; 0: none)",
+        help="patches from the N newest earlier arm64 APKs (GitHub for release/side; local run cache for run; 0: none)",
+    )
+    parser.add_argument(
+        "--skip-unavailable-delta",
+        action="store_true",
+        help="skip earlier GitHub releases that lack matching release assets/SHA256SUMS instead of failing",
     )
     parser.add_argument(
         "--delta-apk",
@@ -324,6 +350,7 @@ def main() -> None:
     args = parser.parse_args()
 
     channel = args.channel
+    repo = args.repo
     prefix = CHANNEL_PREFIX[channel]
     app_title = CHANNEL_TITLE[channel]
     full = args.version or pubspec_version()
@@ -414,13 +441,32 @@ def main() -> None:
             elif channel == "run":
                 delta_bases = cached_run_apks(RUN_CACHE, assets["arm64"]["sha256"], args.delta_from)
             elif args.delta_from:
-                delta_bases = [published_apk(old_tag, CACHE) for old_tag in previous_releases(tag, args.delta_from)]
+                try:
+                    old_tags = previous_releases(tag, args.delta_from, repo=repo)
+                except ReleaseError as e:
+                    if not args.skip_unavailable_delta:
+                        raise
+                    print(f"WARNING: skipping delta patches ({e})", file=sys.stderr)
+                    old_tags = []
+                for old_tag in old_tags:
+                    try:
+                        delta_bases.append(published_apk(old_tag, CACHE, repo=repo))
+                    except ReleaseError as e:
+                        if not args.skip_unavailable_delta:
+                            raise
+                        print(f"WARNING: skipping delta base {old_tag}: {e}", file=sys.stderr)
 
             seen_from = {assets["arm64"]["sha256"]}
             resolved_bases: list[tuple[pathlib.Path, str, int, str]] = []
             for old in delta_bases:
-                old_pkg, old_name, old_code = apk_badging(aapt2, old)
-                check_package(channel, "arm64", old_pkg)
+                try:
+                    old_pkg, old_name, old_code = apk_badging(aapt2, old)
+                    check_package(channel, "arm64", old_pkg)
+                except ReleaseError as e:
+                    if not args.skip_unavailable_delta or args.delta_apk:
+                        raise
+                    print(f"WARNING: skipping delta base {old.name}: {e}", file=sys.stderr)
+                    continue
                 old_sha = sha256(old)
                 if old_sha in seen_from:
                     continue
@@ -453,7 +499,7 @@ def main() -> None:
         if args.base_url and "arm64" in assets:
             manifest["page"] = args.base_url.rstrip("/") + "/" + assets["arm64"]["name"]
     else:
-        manifest["page"] = f"https://github.com/{REPO}/releases/tag/{tag}"
+        manifest["page"] = f"https://github.com/{repo}/releases/tag/{tag}"
     if patches:
         manifest["patches"] = {"arm64": patches}
     (args.out / "update.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
@@ -471,7 +517,7 @@ def main() -> None:
         print(f"\nCF_TOKEN_FILE=<file> services/share-worker/scripts/publish-release.sh {args.out} --run")
     else:
         notes = f" --notes-file {args.notes}" if args.notes else ""
-        print(f"\ngh release create {tag} {args.out}/* --repo {REPO} --title 'DSH Go {name}'{notes}")
+        print(f"\ngh release create {tag} {args.out}/* --repo {repo} --title '{app_title} {name}'{notes}")
 
 
 if __name__ == "__main__":
