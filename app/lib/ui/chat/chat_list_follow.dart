@@ -38,15 +38,93 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
   /// After every scroll: near the top, older history can be loaded.
   void _maybeLoadOlder(ScrollMetrics metrics) {}
 
+  /// Slot index of [rowKey] inside [_centerKey] (`index - split`), or null when
+  /// absent or before the center split.
+  int? _forwardSlotOf(String rowKey) => null;
+
   /// 视口贴在底部(决定流式时是否跟随)。
   bool _pinned = true;
+
+  /// Row key of the active newly sent prompt whose top stays pinned below the
+  /// header while its reply grows; cleared on user scroll, jump-to-bottom, or
+  /// switching conversation.
+  String? _turnHeadKey;
 
   /// 手指刚点过列表里的东西(展开一组工具、一段思考):这之后行自己长高
   /// 不算"新内容",不去追底,点开的标题留在原处。新数据到来或开始拖动时
   /// 解除。
   bool _held = false;
 
-  late final _physics = _FollowPhysics(() => _pinned && !_held && _fingers == 0, glides: () => _glidable);
+  late final _physics = _FollowPhysics(
+    () => _pinned && !_held && _fingers == 0,
+    glides: () => _glidable,
+    maxFollow: _followCap,
+  );
+
+  /// Maximum scroll offset that keeps [_turnHeadKey]'s top edge at or below
+  /// `_topInset + AppSpace.sm`, or null if no turn head is active/laid out.
+  double? _followCap() {
+    final key = _turnHeadKey;
+    if (key == null) return null;
+    final slot = _forwardSlotOf(key);
+    if (slot == null || slot < 0) return null;
+    final sliver = _centerKey.currentContext?.findRenderObject();
+    if (sliver is! RenderSliverMultiBoxAdaptor) return null;
+    RenderBox? child = sliver.firstChild;
+    while (child != null) {
+      final pd = child.parentData;
+      if (pd is SliverMultiBoxAdaptorParentData && pd.index == slot) {
+        final offset = pd.layoutOffset;
+        if (offset == null) return null;
+        return _anchorPixels + offset - (_topInset + AppSpace.sm);
+      }
+      child = sliver.childAfter(child);
+    }
+    return null;
+  }
+
+  double _followTarget(ScrollMetrics metrics) {
+    final cap = _followCap();
+    if (cap == null) return metrics.maxScrollExtent;
+    return cap.clamp(metrics.minScrollExtent, metrics.maxScrollExtent);
+  }
+
+  bool _atFollowTarget([double slop = 24]) {
+    if (!_scroll.hasClients) return true;
+    final p = _scroll.position;
+    return _followTarget(p) - p.pixels <= slop;
+  }
+
+  void _syncTurnHead(
+    List<ChatRow> rows,
+    Map<String, int> index,
+    Map<String, int> previousKeys, {
+    required bool sentPending,
+    required bool initialRunning,
+    required int split,
+  }) {
+    if (sentPending) {
+      _turnHeadKey = rows.whereType<PendingRow>().where((row) => !row.prompt.isBackgroundTask).lastOrNull?.key;
+      return;
+    }
+    if (initialRunning && split == 0 && rows.isNotEmpty) {
+      final first = rows.first;
+      if (first is UserRow || (first is PendingRow && !first.prompt.isBackgroundTask)) {
+        _turnHeadKey = first.key;
+      }
+      return;
+    }
+    if (_turnHeadKey != null && !index.containsKey(_turnHeadKey)) {
+      // A PendingRow replaced by a UserRow without a matching requestId gets a
+      // new key; hand the turn-head anchor over to that newly added UserRow.
+      _turnHeadKey = rows
+          .skip(split)
+          .whereType<UserRow>()
+          .where((row) => !previousKeys.containsKey(row.key))
+          .lastOrNull
+          ?.key;
+    }
+  }
 
   /// Fingers on the list. Any `jumpTo` ends the drag under them for good (it goes idle,
   /// and the rest of that gesture moves nothing), so while one rests here or the list is
@@ -101,6 +179,7 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
   Future<void> _runToTop() async {
     if (!_scroll.hasClients) return;
     _stopGlide();
+    _turnHeadKey = null;
     _pinned = false;
     final position = _scroll.position;
     final duration = AppMotion.of(context, const Duration(milliseconds: 600));
@@ -132,9 +211,10 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
     final seconds = (elapsed - _glideLast).inMicroseconds / Duration.microsecondsPerSecond;
     _glideLast = elapsed;
     final p = _scroll.position;
-    final gap = p.maxScrollExtent - p.pixels;
+    final target = _followTarget(p);
+    final gap = target - p.pixels;
     if (gap <= 0.5 || gap > _glideReach) {
-      if (gap != 0) p.jumpTo(p.maxScrollExtent);
+      if (gap != 0) p.jumpTo(target);
       return _stopGlide();
     }
     p.jumpTo(p.pixels + gap * (1 - math.exp(-seconds / _glideSeconds)));
@@ -190,19 +270,21 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
         _followWaiting = true;
         return;
       }
-      if (uiTraceEnabled && p.pixels != p.maxScrollExtent) {
-        uiTrace('chat-list', 'follow', {'from': p.pixels, 'to': p.maxScrollExtent, 'held': _held, 'attempt': attempts});
+      final target = _followTarget(p);
+      if (uiTraceEnabled && p.pixels != target) {
+        uiTrace('chat-list', 'follow', {'from': p.pixels, 'to': target, 'held': _held, 'attempt': attempts});
       }
-      final gap = p.maxScrollExtent - p.pixels;
+      final gap = target - p.pixels;
       if (_glidable && gap > 0 && gap <= _glideReach) {
         _followScheduled = false;
         _startGlide();
         return;
       }
       _snapNext = false;
-      if (p.pixels != p.maxScrollExtent) p.jumpTo(p.maxScrollExtent);
+      if (p.pixels != target) p.jumpTo(target);
       attempts++;
-      if (attempts < 4 && _scroll.position.pixels < p.maxScrollExtent - 0.5) {
+      final needsCap = _turnHeadKey != null && _followCap() == null;
+      if (attempts < 4 && (needsCap || (_followTarget(_scroll.position) - _scroll.position.pixels).abs() > 0.5)) {
         WidgetsBinding.instance.addPostFrameCallback(step);
       } else {
         _followScheduled = false;
@@ -227,6 +309,7 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
   }
 
   void jumpToBottom() {
+    _turnHeadKey = null;
     _userTookOver();
     _pinned = true;
     _goingUp = false;
@@ -270,14 +353,17 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
 
   void _applyMetrics(ScrollMetrics metrics) {
     _reportScrolledUnder(metrics);
+    final hasClients = _scroll.hasClients;
+    final target = hasClients ? _followTarget(_scroll.position) : metrics.maxScrollExtent;
+    final gap = hasClients ? target - _scroll.position.pixels : 0.0;
     // The reveal grows the reply between state updates.
-    if (_glidable && _pinned && !_held && _scroll.hasClients && !_atBottom(0.5) && _atBottom(_glideReach)) {
+    if (_glidable && _pinned && !_held && hasClients && gap > 0.5 && gap <= _glideReach) {
       if (_userHasList) {
         _followWaiting = true;
       } else {
         _startGlide();
       }
-    } else if (_glidable && _pinned && !_held && _scroll.hasClients && !_atBottom(_glideReach)) {
+    } else if (_glidable && _pinned && !_held && hasClients && gap > _glideReach) {
       // Too far to glide, with no new state to set off a follow: the jump it would do.
       if (_userHasList) {
         _followWaiting = true;
@@ -285,8 +371,12 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
         _follow();
       }
     }
+    if (_pinned && hasClients && target < metrics.maxScrollExtent - 0.5) {
+      final far = !_atBottom(_showJump.value ? 24 : 160);
+      if (_showJump.value != far) _showJump.value = far;
+    }
     // 点开的内容往下长出了视口:不再算贴底,之后的新内容不把它顶走。
-    if (_held && _pinned && !_atBottom()) {
+    if (_held && _pinned && !_atFollowTarget()) {
       _pinned = false;
       if (!_showJump.value && !_atBottom(160)) _showJump.value = true;
     }
@@ -294,7 +384,14 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
 
   bool _onScroll(ScrollNotification n) {
     if (n.depth != 0) return false;
-    if (n is UserScrollNotification && n.direction != ScrollDirection.idle) _userTookOver();
+    if (n is UserScrollNotification && n.direction != ScrollDirection.idle) {
+      if (_turnHeadKey != null) {
+        _turnHeadKey = null;
+        _followWaiting = false;
+        if (!_atBottom()) _pinned = false;
+      }
+      _userTookOver();
+    }
     // Dismiss the keyboard only for this list's own drag and a focused text
     // input in its scope. SelectionArea also takes focus, but losing it clears
     // the message's selection.
@@ -326,13 +423,13 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
     } else if (n is ScrollEndNotification) {
       _goingUp = false;
       // Behind only because following waited: that isn't the user leaving.
-      if (!_followWaiting || !_pinned) _pinned = _atBottom();
+      if (!_followWaiting || !_pinned) _pinned = _atFollowTarget();
       // The activity that ended is still being replaced.
       scheduleMicrotask(() {
         if (mounted) _resumeFollow();
       });
     } else if (n is ScrollUpdateNotification && !_goingUp && !_followWaiting) {
-      _pinned = _atBottom();
+      _pinned = _atFollowTarget();
     }
     // Show only after leaving the bottom area; once shown, keep it until
     // the list is pinned again. A single threshold reverses the fade on

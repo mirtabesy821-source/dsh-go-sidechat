@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
@@ -231,14 +232,73 @@ class _SideChatThreadView extends ConsumerStatefulWidget {
 class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
   final _input = TextEditingController();
   final _focus = FocusNode();
+  final _scroll = ScrollController();
+  final _listKey = GlobalKey();
   bool _contextExpanded = false;
   String? _quote;
+
+  /// Key (`'m:<id>'`) of the newly sent user message whose top stays pinned at
+  /// the top of the sidechat viewport while its reply grows; cleared on user
+  /// scroll or switching threads.
+  String? _followAnchorKey;
+  bool _awaitingSentMessage = false;
+  bool _pendingJumpToBottom = false;
+  bool _scrollSyncScheduled = false;
+  int _fingers = 0;
+  Map<String, int> _rowIndex = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.thread != null && widget.thread!.messages.isNotEmpty) {
+      _pendingJumpToBottom = true;
+      _scheduleScrollSync();
+    }
+  }
 
   @override
   void didUpdateWidget(_SideChatThreadView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.thread?.id != widget.thread?.id || (oldWidget.thread == null) != (widget.thread == null)) {
+    final oldThread = oldWidget.thread;
+    final thread = widget.thread;
+    final switched = oldThread?.id != thread?.id || (oldThread == null) != (thread == null);
+    if (switched) {
       _quote = null;
+      if (thread == null) {
+        _followAnchorKey = null;
+        _awaitingSentMessage = false;
+        _pendingJumpToBottom = false;
+      } else if (_awaitingSentMessage) {
+        _awaitingSentMessage = false;
+        _pendingJumpToBottom = false;
+        final lastUser = _lastUserMessage(thread);
+        _followAnchorKey = lastUser == null ? null : 'm:${lastUser.id}';
+        if (_followAnchorKey != null) _scheduleScrollSync();
+      } else {
+        _followAnchorKey = null;
+        _pendingJumpToBottom = thread.messages.isNotEmpty;
+        if (_pendingJumpToBottom) _scheduleScrollSync();
+      }
+      return;
+    }
+
+    if (thread != null && _awaitingSentMessage) {
+      final oldLastUser = oldThread == null ? null : _lastUserMessage(oldThread);
+      final newLastUser = _lastUserMessage(thread);
+      if (newLastUser != null && newLastUser.id != oldLastUser?.id) {
+        _awaitingSentMessage = false;
+        _followAnchorKey = 'm:${newLastUser.id}';
+        _scheduleScrollSync();
+        return;
+      }
+    }
+
+    if (_followAnchorKey != null &&
+        (oldWidget.state.streamingText != widget.state.streamingText ||
+            oldWidget.state.sending != widget.state.sending ||
+            oldWidget.state.checking != widget.state.checking ||
+            oldThread?.messages.length != thread?.messages.length)) {
+      _scheduleScrollSync();
     }
   }
 
@@ -246,7 +306,90 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
   void dispose() {
     _input.dispose();
     _focus.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  static SideChatMessage? _lastUserMessage(SideChatThread thread) {
+    for (var i = thread.messages.length - 1; i >= 0; i--) {
+      if (thread.messages[i].role == SideChatRole.user) return thread.messages[i];
+    }
+    return null;
+  }
+
+  double? _anchorCap(String rowKey) {
+    final index = _rowIndex[rowKey];
+    if (index == null) return null;
+    final sliver = _listKey.currentContext?.findRenderObject();
+    if (sliver is! RenderSliverMultiBoxAdaptor) return null;
+    RenderBox? child = sliver.firstChild;
+    while (child != null) {
+      final pd = child.parentData;
+      if (pd is SliverMultiBoxAdaptorParentData && pd.index == index) {
+        return pd.layoutOffset;
+      }
+      child = sliver.childAfter(child);
+    }
+    return null;
+  }
+
+  void _scheduleScrollSync() {
+    if (_scrollSyncScheduled) return;
+    _scrollSyncScheduled = true;
+    var attempts = 0;
+    void step(Duration _) {
+      if (!mounted || !_scroll.hasClients) {
+        _scrollSyncScheduled = false;
+        return;
+      }
+      final p = _scroll.position;
+      if (_fingers > 0 || p.isScrollingNotifier.value) {
+        _scrollSyncScheduled = false;
+        return;
+      }
+      if (_pendingJumpToBottom) {
+        if ((p.maxScrollExtent - p.pixels).abs() > 0.5) {
+          p.jumpTo(p.maxScrollExtent);
+          attempts++;
+          if (attempts < 3) {
+            WidgetsBinding.instance.addPostFrameCallback(step);
+            return;
+          }
+        }
+        _pendingJumpToBottom = false;
+        _scrollSyncScheduled = false;
+        return;
+      }
+      final anchorKey = _followAnchorKey;
+      if (anchorKey == null) {
+        _scrollSyncScheduled = false;
+        return;
+      }
+      final cap = _anchorCap(anchorKey);
+      final target = cap == null ? p.maxScrollExtent : cap.clamp(p.minScrollExtent, p.maxScrollExtent);
+      if ((p.pixels - target).abs() > 0.5) p.jumpTo(target);
+      attempts++;
+      final nextCap = _anchorCap(anchorKey);
+      final needsRetry =
+          nextCap == null || (nextCap.clamp(p.minScrollExtent, p.maxScrollExtent) - _scroll.position.pixels).abs() > 0.5;
+      if (attempts < 3 && needsRetry) {
+        WidgetsBinding.instance.addPostFrameCallback(step);
+      } else {
+        _scrollSyncScheduled = false;
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback(step);
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    if (notification is UserScrollNotification && notification.direction != ScrollDirection.idle) {
+      _followAnchorKey = null;
+      _pendingJumpToBottom = false;
+    }
+    return false;
   }
 
   void _quoteSnippet(String passage) {
@@ -262,6 +405,9 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
     if ((typed.isEmpty && quote == null) || !widget.controller.canAcceptSend) return;
     final sent = quote == null ? typed : withQuote(quote, typed);
     _input.clear();
+    _awaitingSentMessage = true;
+    _pendingJumpToBottom = false;
+    _followAnchorKey = null;
     setState(() => _quote = null);
     unawaited(widget.controller.sendMessage(sent));
   }
@@ -282,16 +428,21 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
     final model =
         thread?.model ?? draft?.model ?? ref.read(currentModelCatalogProvider)?.defaultSelection;
 
-    final rows = <Widget>[
+    final rows = <({String key, Widget child})>[
       if (thread != null)
         for (final msg in thread.messages)
-          if (msg.role == SideChatRole.user)
-            _UserBubble(text: msg.text, onQuote: _quoteSnippet)
-          else
-            _AssistantBubble(text: msg.text, error: msg.error, onQuote: _quoteSnippet),
-      if (isBusy && state.streamingText.isNotEmpty) _AssistantBubble(text: state.streamingText, live: true),
-      if (isBusy) _ThinkingRow(label: state.checking ? l10n.sideChatStarting : l10n.sideChatThinking),
+          (
+            key: 'm:${msg.id}',
+            child: msg.role == SideChatRole.user
+                ? _UserBubble(text: msg.text, onQuote: _quoteSnippet)
+                : _AssistantBubble(text: msg.text, error: msg.error, onQuote: _quoteSnippet),
+          ),
+      if (isBusy && state.streamingText.isNotEmpty)
+        (key: 'streaming', child: _AssistantBubble(text: state.streamingText, live: true)),
+      if (isBusy)
+        (key: 'thinking', child: _ThinkingRow(label: state.checking ? l10n.sideChatStarting : l10n.sideChatThinking)),
     ];
+    _rowIndex = {for (var i = 0; i < rows.length; i++) rows[i].key: i};
 
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
@@ -380,13 +531,44 @@ class _SideChatThreadViewState extends ConsumerState<_SideChatThreadView> {
                       ),
                     ),
                   )
-                : ListView.builder(
-                    reverse: true,
-                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
-                    itemCount: rows.length,
-                    itemBuilder: (context, index) => Padding(
-                      padding: EdgeInsets.only(top: index == rows.length - 1 ? 0 : 12),
-                      child: rows[rows.length - 1 - index],
+                // Forward list with stable keys: streaming growth at the bottom
+                // only extends maxScrollExtent and never shifts scrolled history.
+                : Listener(
+                    onPointerDown: (_) => _fingers++,
+                    onPointerUp: (_) {
+                      if (_fingers > 0) _fingers--;
+                    },
+                    onPointerCancel: (_) {
+                      if (_fingers > 0) _fingers--;
+                    },
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _onScrollNotification,
+                      child: CustomScrollView(
+                        controller: _scroll,
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+                            sliver: SliverList(
+                              key: _listKey,
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) {
+                                  final row = rows[index];
+                                  return KeyedSubtree(
+                                    key: ValueKey<String>(row.key),
+                                    child: Padding(
+                                      padding: EdgeInsets.only(top: index == 0 ? 0 : 12),
+                                      child: row.child,
+                                    ),
+                                  );
+                                },
+                                childCount: rows.length,
+                                findChildIndexCallback: (key) =>
+                                    key is ValueKey<String> ? _rowIndex[key.value] : null,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
           ),

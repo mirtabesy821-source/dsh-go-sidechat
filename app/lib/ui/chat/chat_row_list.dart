@@ -100,6 +100,12 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
   @override
   ValueNotifier<double>? get _scrolledUnder => widget.scrolledUnder;
 
+  @override
+  int? _forwardSlotOf(String rowKey) {
+    final i = _index[rowKey];
+    return i == null || i < _split ? null : i - _split;
+  }
+
   /// See [ChatList]'s: the center's real leading edge for a short history.
   double? _leadingBoundary() {
     final before = _beforeKey.currentContext?.findRenderObject();
@@ -161,9 +167,11 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
     _index = {for (var i = 0; i < rows.length; i++) rows[i].key: i};
 
     // Another conversation in the same place: it opens as if new.
-    if (previousRows.isNotEmpty && rows.isNotEmpty && !previousRows.any((row) => _index.containsKey(row.key))) {
+    final switched = previousRows.isNotEmpty && rows.isNotEmpty && !previousRows.any((row) => _index.containsKey(row.key));
+    if (switched) {
       _splitChosen = false;
       _splitKey = null;
+      _turnHeadKey = null;
       _fresh.clear();
       _settling.clear();
       _lastPendingCount = rows.whereType<PendingRow>().length;
@@ -186,8 +194,9 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
     if (_splitChosen) _ChatListState._markFreshRows(_fresh, _rows, _split, previousKeys, hadPending: hadPending);
 
     final pending = rows.whereType<PendingRow>().length;
-    if (pending > _lastPendingCount) {
-      // 自己刚发了消息:无论之前翻到哪,都回到底部。
+    final sentPending = pending > _lastPendingCount;
+    if (sentPending) {
+      // 自己刚发了消息:无论之前翻到哪,都先切回当前轮并从开头停住。
       _pinned = true;
       _goingUp = false;
       _followNow = true;
@@ -209,6 +218,15 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
       final folded = _rows.whereType<TurnProcessRow>().where((row) => row.rows.any((child) => child.key == _splitKey));
       _splitKey = folded.isEmpty ? _ChatListState._lastStableKeyIn(_rows, beforeSeq: running) : folded.first.key;
     }
+
+    _syncTurnHead(
+      _rows,
+      _index,
+      previousKeys,
+      sentPending: sentPending,
+      initialRunning: (!hadSplit || switched) && running != null,
+      split: _split,
+    );
 
     if (!widget.scrollable) return;
     if (_pinned) {

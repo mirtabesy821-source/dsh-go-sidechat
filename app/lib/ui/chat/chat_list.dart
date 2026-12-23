@@ -346,6 +346,8 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     if (oldWidget.bottomInset != widget.bottomInset && _pinned) _follow();
     if (oldWidget.sessionId != widget.sessionId) {
       _accountSwitch = null;
+      _turnHeadKey = null;
+      _lastPendingCount = 0;
     }
     // Rows call the callbacks through `widget` when tapped; only whether
     // each is there shapes what they show.
@@ -389,11 +391,18 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   ValueNotifier<double>? get _scrolledUnder => widget.scrolledUnder;
 
   @override
+  int? _forwardSlotOf(String rowKey) {
+    final i = _index[rowKey];
+    return i == null || i < _split ? null : i - _split;
+  }
+
+  @override
   void _userTookOver() => _openingVersion = null;
 
   @override
   void _leaveBottom() {
     _stopGlide();
+    _turnHeadKey = null;
     _pinned = false;
     _goingUp = false;
     _followWaiting = false;
@@ -506,8 +515,9 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       _markFresh(previousKeys, hadPending: hadPending, loading: s.loading);
     }
 
-    if (s.pending.length > _lastPendingCount) {
-      // 自己刚发了消息:无论之前翻到哪,都回到底部。
+    final sentPending = s.pending.length > _lastPendingCount;
+    if (sentPending) {
+      // 自己刚发了消息:无论之前翻到哪,都先切回当前轮并从开头停住。
       _pinned = true;
       _goingUp = false;
       _followNow = true;
@@ -541,6 +551,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       // (重新)加载中:等首个快照到了再定分界,别把整段历史放进 after 段。
       _splitChosen = false;
       _splitKey = null;
+      _turnHeadKey = null;
     } else if (!_splitChosen) {
       _splitChosen = true;
       _splitKey = _lastStableKey(beforeSeq: s.runningTurn?.startSeq);
@@ -557,6 +568,17 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       // 锚点行被替换(重新同步后结构变了):重新分界,贴底时跟上。
       final folded = _rows.whereType<TurnProcessRow>().where((row) => row.rows.any((child) => child.key == _splitKey));
       _splitKey = folded.isEmpty ? _lastStableKey(beforeSeq: s.runningTurn?.startSeq) : folded.first.key;
+    }
+
+    if (!s.loading) {
+      _syncTurnHead(
+        _rows,
+        _index,
+        previousKeys,
+        sentPending: sentPending,
+        initialRunning: !hadSplit && s.running,
+        split: _split,
+      );
     }
 
     if (_split != previousSplit) _historySliver = null;
@@ -2329,7 +2351,7 @@ class _UnreadCountBadge extends StatelessWidget {
 /// 且上一帧刚 `jumpTo` 过就不夹:那一帧末尾露出一道缝,再由回弹动画收回,
 /// 看起来像被往上推了一下。
 class _FollowPhysics extends ScrollPhysics {
-  const _FollowPhysics(this.follows, {required this.glides, super.parent});
+  const _FollowPhysics(this.follows, {required this.glides, this.maxFollow, super.parent});
 
   final bool Function() follows;
 
@@ -2337,9 +2359,12 @@ class _FollowPhysics extends ScrollPhysics {
   /// a gap at the bottom can't wait.
   final bool Function() glides;
 
+  /// Optional upper scroll ceiling (the active turn's prompt top-pinned offset).
+  final double? Function()? maxFollow;
+
   @override
   _FollowPhysics applyTo(ScrollPhysics? ancestor) =>
-      _FollowPhysics(follows, glides: glides, parent: buildParent(ancestor));
+      _FollowPhysics(follows, glides: glides, maxFollow: maxFollow, parent: buildParent(ancestor));
 
   @override
   double adjustPositionForNewDimensions({
@@ -2355,11 +2380,18 @@ class _FollowPhysics extends ScrollPhysics {
       velocity: velocity,
     );
     if (isScrolling || velocity != 0 || !follows()) return adjusted;
+    final cap = maxFollow?.call();
+    final oldTarget = cap == null
+        ? oldPosition.maxScrollExtent
+        : cap.clamp(oldPosition.minScrollExtent, oldPosition.maxScrollExtent);
+    final newTarget = cap == null
+        ? newPosition.maxScrollExtent
+        : cap.clamp(newPosition.minScrollExtent, newPosition.maxScrollExtent);
     // 上一帧之后可能刚追过底(帧后 jumpTo):看当前位置,也看上次记下的。
     final at = newPosition.pixels > oldPosition.pixels ? newPosition.pixels : oldPosition.pixels;
-    if (oldPosition.maxScrollExtent - at > 1 && !glides()) return adjusted;
-    if (glides() && newPosition.maxScrollExtent >= at) return adjusted;
-    return newPosition.maxScrollExtent;
+    if (oldTarget - at > 1 && !glides()) return adjusted;
+    if (glides() && newTarget >= at) return adjusted;
+    return newTarget;
   }
 }
 
