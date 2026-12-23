@@ -5,7 +5,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, precisionErrorTolerance;
 import 'package:flutter/gestures.dart' show kLongPressTimeout, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -205,16 +205,14 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
       selectionControls: glassSelectionControls,
       onSelectionChanged: _onSelectionChanged,
       contextMenuBuilder: _toolbar,
-      child: scrollable == null
-          ? content
-          : Builder(
-              builder: (context) {
-                _edgeSelection
-                  ..scrollable = scrollable
-                  ..status = SelectableRegionSelectionStatusScope.maybeOf(context)!;
-                return SelectionContainer(delegate: _edgeSelection, child: content);
-              },
-            ),
+      child: Builder(
+        builder: (context) {
+          _edgeSelection
+            ..scrollable = scrollable
+            ..status = SelectableRegionSelectionStatusScope.maybeOf(context)!;
+          return SelectionContainer(delegate: _edgeSelection, child: content);
+        },
+      ),
     );
     // Prevent RightClickAsLongPress from double-firing the message menu on top of SelectionArea.
     return isDesktop ? TakesRightClick(child: area) : area;
@@ -224,14 +222,75 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
 /// Inline messages have the inverse of Flutter's usual selection/scroll
 /// nesting: the list owns the scroll position, each message its own selection.
 class _MessageEdgeSelection extends StaticSelectionContainerDelegate {
-  late ScrollableState scrollable;
+  ScrollableState? scrollable;
   late ValueListenable<SelectableRegionSelectionStatus> status;
   bool _stepping = false;
+
+  static const _verticalTolerance = 3.0;
+
+  /// Sort selectables by their first-line box rather than the union of all
+  /// lines. `BidiText` registers its fragments and inline formula widgets
+  /// directly here without a per-paragraph container; with union rects, a
+  /// wrapped fragment after an inline formula encloses the text and formula
+  /// before it and sorts ahead of them.
+  @override
+  Comparator<Selectable> get compareOrder => _compareFirstLineScreenOrder;
+
+  static int _compareFirstLineScreenOrder(Selectable a, Selectable b) {
+    if (identical(a, b)) return 0;
+    final rectA = _firstBoundingBox(a);
+    final rectB = _firstBoundingBox(b);
+    final vertical = _compareVertically(rectA, rectB);
+    if (vertical != 0) return vertical;
+    return _compareHorizontally(rectA, rectB);
+  }
+
+  static Rect _firstBoundingBox(Selectable selectable) {
+    final boxes = selectable.boundingBoxes;
+    final box = boxes.isEmpty ? Rect.zero : boxes.first;
+    return MatrixUtils.transformRect(selectable.getTransformTo(null), box);
+  }
+
+  static int _compareVertically(Rect a, Rect b) {
+    if ((a.top - b.top < _verticalTolerance && a.bottom - b.bottom > -_verticalTolerance) ||
+        (b.top - a.top < _verticalTolerance && b.bottom - a.bottom > -_verticalTolerance)) {
+      return 0;
+    }
+    // Baseline-aligned inline formulas can differ vertically from neighbouring
+    // spans by more than 3px while still sitting on the same line.
+    final overlap = math.min(a.bottom, b.bottom) - math.max(a.top, b.top);
+    final minHeight = math.min(a.height, b.height);
+    if (minHeight > 0 && overlap > minHeight * 0.5) {
+      return 0;
+    }
+    if ((a.top - b.top).abs() > _verticalTolerance) {
+      return a.top > b.top ? 1 : -1;
+    }
+    return a.bottom > b.bottom ? 1 : -1;
+  }
+
+  static int _compareHorizontally(Rect a, Rect b) {
+    if ((a.left - b.left).abs() <= precisionErrorTolerance &&
+        (a.right - b.right).abs() <= precisionErrorTolerance) {
+      return 0;
+    }
+    if (a.left - b.left < precisionErrorTolerance && a.right - b.right > -precisionErrorTolerance) {
+      return -1;
+    }
+    if (b.left - a.left < precisionErrorTolerance && b.right - a.right > -precisionErrorTolerance) {
+      return 1;
+    }
+    if ((a.left - b.left).abs() > precisionErrorTolerance) {
+      return a.left > b.left ? 1 : -1;
+    }
+    return a.right > b.right ? 1 : -1;
+  }
 
   @override
   SelectionResult dispatchSelectionEvent(SelectionEvent event) {
     final result = super.dispatchSelectionEvent(event);
-    if (event is! SelectionEdgeUpdateEvent || result == SelectionResult.pending) return result;
+    final scrollable = this.scrollable;
+    if (scrollable == null || event is! SelectionEdgeUpdateEvent || result == SelectionResult.pending) return result;
 
     final viewport = scrollable.context.findRenderObject()! as RenderBox;
     final y = viewport.globalToLocal(event.globalPosition).dy;
