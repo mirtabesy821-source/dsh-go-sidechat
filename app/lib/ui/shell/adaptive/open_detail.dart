@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../state/adaptive_layout_state.dart';
 import '../../../state/sessions_state.dart' show currentSessionProvider;
+import '../../../state/sidechat_store.dart' show DetailPanelView, detailPanelViewProvider;
 import '../../session/session_tab.dart';
 import 'adaptive_layout.dart';
 import 'adaptive_scaffold.dart';
@@ -32,6 +33,7 @@ DetailPresentation openAdaptiveDetail(
 }) {
   final container = ProviderScope.containerOf(context, listen: false);
   if (tab != null) {
+    container.read(detailPanelViewProvider.notifier).select(DetailPanelView.details);
     container.read(sessionDetailTabProvider.notifier).select(tab);
   }
   final current = container.read(currentSessionProvider) == sessionId;

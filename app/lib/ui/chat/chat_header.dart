@@ -421,7 +421,7 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                                 ),
                               ),
                       ),
-                      const DetailPanelKey(),
+                      DetailPanelKey(onOpen: widget.onTitleTap),
                     ],
                   ),
                 ],
