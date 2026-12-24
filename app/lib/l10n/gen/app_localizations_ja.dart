@@ -28279,6 +28279,24 @@ class L10nJa extends L10n {
   String get sideChatAnotherRunning => 'Another side chat is still responding…';
 
   @override
+  String get pureModeTitle => 'ピュアモード';
+
+  @override
+  String get pureModeSubtitle => 'モデル切替・新しいチャット・サイドチャットのみ表示します。右スワイプまたはモデルボタン長押しでいつでも解除できます。';
+
+  @override
+  String get pureModeEnter => 'ピュアモードをオン';
+
+  @override
+  String get pureModeExit => 'ピュアモードをオフ';
+
+  @override
+  String get pureModeEnteredNotice => 'ピュアモードをオンにしました（右スワイプまたはモデル長押しで解除）';
+
+  @override
+  String get pureModeExitedNotice => 'ピュアモードをオフにしました';
+
+  @override
   String get slimTitle => 'シンプルモード';
 
   @override

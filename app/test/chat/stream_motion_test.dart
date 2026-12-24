@@ -197,12 +197,12 @@ void main() {
     expect(tester.state(find.byType(ThinkingPill)), same(pill));
   });
 
-  testWidgets('the three-line window grows in after the dots, not all in one frame', (tester) async {
+  testWidgets('thinking after the dots stays collapsed at header height', (tester) async {
     await tester.pumpWidget(_reply(assistant(2, '', streaming: true)));
     await tester.pumpWidget(_reply(assistant(2, '', reasoning: '先看一下', streaming: true)));
-    expect(await _largestStep(tester, 30), lessThan(13));
-    expect(_replyHeight(tester), closeTo(StreamRow.minHeight + 13 * 1.3 * 3 + 12, 0.5));
-    expect(find.byType(ThinkingTicker), findsOneWidget);
+    await pumpFrames(tester, 10);
+    expect(_replyHeight(tester), closeTo(StreamRow.minHeight, 0.5));
+    expect(find.byType(ThinkingTicker), findsNothing);
   });
 
   testWidgets('the dots hand over to shorter text without a step', (tester) async {
@@ -262,7 +262,7 @@ void main() {
     expect(find.byType(TypingIndicator), findsNothing);
     expect(_fadeOf(tester, find.byType(ThinkingPill)), 1);
     expect(_riseOf(tester, find.byType(ThinkingPill)), 0);
-    expect(_replyHeight(tester), closeTo(StreamRow.minHeight + 13 * 1.3 * 3 + 12, 0.5));
+    expect(_replyHeight(tester), closeTo(StreamRow.minHeight, 0.5));
 
     await tester.pumpWidget(_reply(assistant(2, '回答', reasoning: '先看一下', streaming: true), reduced: true));
     expect(_opacityOf(tester, find.byType(MarkdownBody)), 1);

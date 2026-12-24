@@ -28330,6 +28330,24 @@ class L10nKo extends L10n {
   String get sideChatAnotherRunning => 'Another side chat is still responding…';
 
   @override
+  String get pureModeTitle => '순수 모드';
+
+  @override
+  String get pureModeSubtitle => '모델 전환, 새 대화, 사이드 채팅 버튼만 표시합니다. 오른쪽으로 스와이프하거나 모델 버튼을 길게 눌러 종료할 수 있습니다.';
+
+  @override
+  String get pureModeEnter => '순수 모드 켜기';
+
+  @override
+  String get pureModeExit => '순수 모드 끄기';
+
+  @override
+  String get pureModeEnteredNotice => '순수 모드 켜짐 — 오른쪽 스와이프 또는 모델 버튼 길게 누르기로 종료';
+
+  @override
+  String get pureModeExitedNotice => '순수 모드 꺼짐';
+
+  @override
   String get slimTitle => '간편 모드';
 
   @override

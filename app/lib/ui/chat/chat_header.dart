@@ -68,6 +68,8 @@ class ChatHeader extends ConsumerStatefulWidget {
     this.onTitleTap,
     this.onNewChat,
     this.onCall,
+    this.pureMode = false,
+    this.onTogglePureMode,
     this.scrolledUnder,
     this.dshSession = true,
     this.sessionId,
@@ -96,6 +98,12 @@ class ChatHeader extends ConsumerStatefulWidget {
 
   /// 「语音通话」 with this conversation; the key sits before 新对话's.
   final VoidCallback? onCall;
+
+  /// Pure mode: keep only model switch, new chat, and the sidechat sidebar key.
+  final bool pureMode;
+
+  /// Quick button in normal mode to enter pure mode.
+  final VoidCallback? onTogglePureMode;
 
   /// Whether content has scrolled under the bar, 0..1. Drives the top fade:
   /// at rest the page is one clean surface, the fade only appears once there is
@@ -241,7 +249,48 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
             child: SizedBox(
               key: const ValueKey('chat-header-bar'),
               height: barHeight,
-              child: _HeaderRow(
+              child: widget.pureMode
+                  ? Row(
+                      children: [
+                        if (widget.back case final back?) ...[
+                          HeaderBackPill(label: back.label, onTap: back.onTap),
+                          const SizedBox(width: HeaderTrailingSlot.gap),
+                        ],
+                        Expanded(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: widget.trailing ?? const SizedBox.shrink(),
+                          ),
+                        ),
+                        SmoothSize(
+                          duration: AppMotion.of(context, AppMotion.quick),
+                          child: widget.onNewChat == null
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
+                                  child: SizedBox.square(
+                                    key: const ValueKey('chat-new-chat'),
+                                    dimension: 44,
+                                    child: GlassSurface(
+                                      tier: GlassTier.chrome,
+                                      style: headerButtonStyle,
+                                      circle: true,
+                                      grouped: true,
+                                      onTap: widget.onNewChat,
+                                      child: Tooltip(
+                                        message: l10n.commonNewChat,
+                                        child: Center(
+                                          child: Icon(AppIcons.newChat, size: 22, color: colors.onSurface),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                        DetailPanelKey(onOpen: widget.onTitleTap),
+                      ],
+                    )
+                  : _HeaderRow(
                 titleFloor: titleFloor,
                 clockExtra: clockExtra,
                 children: [
@@ -374,6 +423,31 @@ class _ChatHeaderState extends ConsumerState<ChatHeader> {
                         backend: widget.backend,
                         style: headerButtonStyle,
                         gap: HeaderTrailingSlot.gap,
+                      ),
+                      SmoothSize(
+                        duration: AppMotion.of(context, AppMotion.quick),
+                        child: widget.onTogglePureMode == null
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.only(left: HeaderTrailingSlot.gap),
+                                child: SizedBox.square(
+                                  key: const ValueKey('chat-pure-mode'),
+                                  dimension: 44,
+                                  child: GlassSurface(
+                                    tier: GlassTier.chrome,
+                                    style: headerButtonStyle,
+                                    circle: true,
+                                    grouped: true,
+                                    onTap: widget.onTogglePureMode,
+                                    child: Tooltip(
+                                      message: l10n.pureModeEnter,
+                                      child: Center(
+                                        child: Icon(AppIcons.pureMode, size: 20, color: colors.onSurface),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                       ),
                       SmoothSize(
                         duration: AppMotion.of(context, AppMotion.quick),

@@ -452,6 +452,9 @@ abstract final class AppIcons {
   /// 精简模式: what is put away, swept aside.
   static const slimMode = DshGlyphs.broom;
 
+  /// 纯净模式: focused distraction-free chat view.
+  static const pureMode = DshGlyphs.scan;
+
   /// 模式 › 酒馆 (role play).
   static const tavern = DshGlyphs.bookOpen;
   static const lorebook = DshGlyphs.globe;

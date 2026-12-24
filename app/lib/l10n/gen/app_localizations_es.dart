@@ -29981,6 +29981,24 @@ class L10nEs extends L10n {
   String get sideChatAnotherRunning => 'Another side chat is still responding…';
 
   @override
+  String get pureModeTitle => 'Modo puro';
+
+  @override
+  String get pureModeSubtitle => 'Muestra solo el selector de modelo, nuevo chat y chat lateral. Desliza a la derecha o mantén pulsado el modelo para salir.';
+
+  @override
+  String get pureModeEnter => 'Activar modo puro';
+
+  @override
+  String get pureModeExit => 'Salir del modo puro';
+
+  @override
+  String get pureModeEnteredNotice => 'Modo puro activado: desliza a la derecha o mantén pulsado el modelo para salir';
+
+  @override
+  String get pureModeExitedNotice => 'Modo puro desactivado';
+
+  @override
   String get slimTitle => 'Modo simple';
 
   @override

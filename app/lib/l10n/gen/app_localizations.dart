@@ -51551,6 +51551,42 @@ abstract class L10n {
   /// **'另一条侧边聊天正在生成，请稍候…'**
   String get sideChatAnotherRunning;
 
+  /// No description provided for @pureModeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'纯净模式'**
+  String get pureModeTitle;
+
+  /// No description provided for @pureModeSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'只保留模型切换、新建对话与侧边聊天按钮，隐藏其余界面控件。右滑打开侧栏或长按模型切换可随时退出。'**
+  String get pureModeSubtitle;
+
+  /// No description provided for @pureModeEnter.
+  ///
+  /// In zh, this message translates to:
+  /// **'进入纯净模式'**
+  String get pureModeEnter;
+
+  /// No description provided for @pureModeExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出纯净模式'**
+  String get pureModeExit;
+
+  /// No description provided for @pureModeEnteredNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'已开启纯净模式，右滑打开菜单或长按模型切换可退出'**
+  String get pureModeEnteredNotice;
+
+  /// No description provided for @pureModeExitedNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'已退出纯净模式'**
+  String get pureModeExitedNotice;
+
   /// No description provided for @slimTitle.
   ///
   /// In zh, this message translates to:

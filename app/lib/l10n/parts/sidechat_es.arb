@@ -22,5 +22,11 @@
   "sideChatMessageCount": "{count} messages",
   "sideChatTodayAt": "Today {time}",
   "sideChatDateAt": "{month}/{day} {time}",
-  "sideChatAnotherRunning": "Another side chat is still responding…"
+  "sideChatAnotherRunning": "Another side chat is still responding…",
+  "pureModeTitle": "Modo puro",
+  "pureModeSubtitle": "Muestra solo el selector de modelo, nuevo chat y chat lateral. Desliza a la derecha o mantén pulsado el modelo para salir.",
+  "pureModeEnter": "Activar modo puro",
+  "pureModeExit": "Salir del modo puro",
+  "pureModeEnteredNotice": "Modo puro activado: desliza a la derecha o mantén pulsado el modelo para salir",
+  "pureModeExitedNotice": "Modo puro desactivado"
 }

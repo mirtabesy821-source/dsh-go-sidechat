@@ -17295,6 +17295,12 @@
     }
   },
   "sideChatAnotherRunning": "另一条侧边聊天正在生成，请稍候…",
+  "pureModeTitle": "纯净模式",
+  "pureModeSubtitle": "只保留模型切换、新建对话与侧边聊天按钮，隐藏其余界面控件。右滑打开侧栏或长按模型切换可随时退出。",
+  "pureModeEnter": "进入纯净模式",
+  "pureModeExit": "退出纯净模式",
+  "pureModeEnteredNotice": "已开启纯净模式，右滑打开菜单或长按模型切换可退出",
+  "pureModeExitedNotice": "已退出纯净模式",
   "slimTitle": "精简模式",
   "slimFooter": "开着的才会出现；关掉的会从侧栏、设置和小技巧里收起。数据都留着，再打开就回来。收起伙伴小屋时，「她一直在」会一起关掉。",
   "slimInterfaceValue": "{mode} · 精简",

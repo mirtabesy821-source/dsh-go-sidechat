@@ -203,7 +203,7 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> with TickerProvider
     // wide window the rail or sidebar takes the left one and the panel, or
     // the chat itself, the right one.
     final mirrored = expanded ? 0.0 : sideInsetFor(inset);
-    final chatLeft = expanded ? leftExtent : mirrored;
+    final chatLeft = expanded ? math.max(leftExtent, inset.left) : mirrored;
     final chatRight = expanded ? math.max(panelExtent, inset.right) : mirrored;
     final chatWidth = (window.width - chatLeft - chatRight).clamp(0.0, window.width);
 

@@ -28182,6 +28182,24 @@ class L10nZh extends L10n {
   String get sideChatAnotherRunning => '另一条侧边聊天正在生成，请稍候…';
 
   @override
+  String get pureModeTitle => '纯净模式';
+
+  @override
+  String get pureModeSubtitle => '只保留模型切换、新建对话与侧边聊天按钮，隐藏其余界面控件。右滑打开侧栏或长按模型切换可随时退出。';
+
+  @override
+  String get pureModeEnter => '进入纯净模式';
+
+  @override
+  String get pureModeExit => '退出纯净模式';
+
+  @override
+  String get pureModeEnteredNotice => '已开启纯净模式，右滑打开菜单或长按模型切换可退出';
+
+  @override
+  String get pureModeExitedNotice => '已退出纯净模式';
+
+  @override
   String get slimTitle => '精简模式';
 
   @override

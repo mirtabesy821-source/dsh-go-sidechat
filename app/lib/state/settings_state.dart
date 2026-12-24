@@ -25,6 +25,7 @@ class AppSettings {
     this.phoneStorage = false,
     this.webPhoneLayout = true,
     this.chatSuggestions = true,
+    this.pureMode = false,
     this.hardwareEnterSends = false,
     this.chatTextScale = 1.0,
     this.foldCompletedTurns = true,
@@ -63,6 +64,10 @@ class AppSettings {
 
   /// Show the fixed suggestion cards on the native chat's start page.
   final bool chatSuggestions;
+
+  /// Pure chat mode: keep only model switch, new chat, and sidechat sidebar
+  /// buttons on the chat screen and hide surrounding chrome clutter.
+  final bool pureMode;
 
   /// Hardware Enter sends; Shift+Enter and the software keyboard still insert newlines.
   final bool hardwareEnterSends;
@@ -120,6 +125,7 @@ class AppSettings {
     bool? phoneStorage,
     bool? webPhoneLayout,
     bool? chatSuggestions,
+    bool? pureMode,
     bool? hardwareEnterSends,
     double? chatTextScale,
     bool? foldCompletedTurns,
@@ -141,6 +147,7 @@ class AppSettings {
     phoneStorage: phoneStorage ?? this.phoneStorage,
     webPhoneLayout: webPhoneLayout ?? this.webPhoneLayout,
     chatSuggestions: chatSuggestions ?? this.chatSuggestions,
+    pureMode: pureMode ?? this.pureMode,
     hardwareEnterSends: hardwareEnterSends ?? this.hardwareEnterSends,
     chatTextScale: chatTextScale ?? this.chatTextScale,
     foldCompletedTurns: foldCompletedTurns ?? this.foldCompletedTurns,
@@ -175,6 +182,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _phoneStorageKey = 'phone_storage';
   static const _webPhoneLayoutKey = 'web_phone_layout';
   static const _chatSuggestionsKey = 'chat_suggestions';
+  static const _pureModeKey = 'pure_mode';
   static const _hardwareEnterKey = 'hardware_enter_sends';
   static const _chatTextScaleKey = 'chat_text_scale';
   static const _foldTurnsKey = 'fold_completed_turns';
@@ -266,6 +274,7 @@ class SettingsController extends Notifier<AppSettings> {
       phoneStorage: prefs?.getBool(_phoneStorageKey) ?? false,
       webPhoneLayout: prefs?.getBool(_webPhoneLayoutKey) ?? true,
       chatSuggestions: prefs?.getBool(_chatSuggestionsKey) ?? true,
+      pureMode: prefs?.getBool(_pureModeKey) ?? false,
       // A computer's keyboard: Enter sends, Shift+Enter breaks the line.
       hardwareEnterSends: prefs?.getBool(_hardwareEnterKey) ?? isDesktop,
       chatTextScale: scale is double && ChatTextSize.isValidScale(scale) ? scale : 1.0,
@@ -452,6 +461,14 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(chatSuggestions: value);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_chatSuggestionsKey, value);
+  }
+
+  Future<void> setPureMode(bool value) async {
+    if (!state.loaded) await _loaded;
+    if (!ref.mounted) return;
+    state = state.copyWith(pureMode: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_pureModeKey, value);
   }
 
   Future<void> setAutoStartLocal(bool value) async {

@@ -1035,6 +1035,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     _focus.requestFocus();
   }
 
+  void _setPureMode(bool value) {
+    Feel.tick();
+    unawaited(ref.read(settingsProvider.notifier).setPureMode(value));
+    showBriefNotice(
+      context,
+      value ? context.l10n.pureModeEnteredNotice : context.l10n.pureModeExitedNotice,
+    );
+  }
+
   /// 「追问这段」: stage a sidechat draft attached to the current main
   /// conversation and switch the existing right sidebar to 侧边聊天.
   void _ask(SideChatContext picked) {
@@ -2201,19 +2210,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final notice = error == null && sessionId != null ? chat?.notice : null;
     // A phone on its side typing: the header and the dock step aside.
     final typing = ChatChrome.typingOf(context);
+    final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
     // 「自动允许中」/「完全权限」 ride on the bar right above the composer, not a
     // row of their own: beside the activity strip while a reply generates, at
     // the start of the capsule row otherwise. Their own row only where neither
     // shows (read only; a phone on its side typing folds both away).
     final running = chat?.running ?? false;
-    final pillsBesideStrip = sessionId != null && running && !typing;
-    final pillsInCapsules = !readOnly && !running && !typing;
-    final composerPills = _composerPills(
-      sessionId,
-      autoApprove: chat?.autoApprove ?? false,
-      generate: readOnly ? null : generate,
-      risk: !pillsBesideStrip,
-    );
+    final pillsBesideStrip = !pureMode && sessionId != null && running && !typing;
+    final pillsInCapsules = !pureMode && !readOnly && !running && !typing;
+    final composerPills = pureMode
+        ? (readOnly || generate == null
+              ? null
+              : _composerPills(sessionId, autoApprove: false, generate: generate, risk: false))
+        : _composerPills(
+            sessionId,
+            autoApprove: chat?.autoApprove ?? false,
+            generate: readOnly ? null : generate,
+            risk: !pillsBesideStrip,
+          );
     final headerHeight = ChatChrome.headerHeightOf(context, typing: typing);
 
     Widget backdrop(Widget child) {
@@ -2234,7 +2248,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
             ref: ref,
             child: PetStage(
               sessionId: sessionId,
-              aside: typing,
+              aside: typing || pureMode,
               child: ChatChrome(
                 edges: _edges,
                 veiled: sessionId != null && !idleBlank,
@@ -2253,7 +2267,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                 if (failureCard) const EngineFailureCard(padding: EdgeInsets.fromLTRB(16, 0, 16, 20)),
                                 ChatEmptyState(
                                   connected: connected,
-                                  suggestions: ref.watch(settingsProvider.select((s) => s.chatSuggestions))
+                                  suggestions: !pureMode && ref.watch(settingsProvider.select((s) => s.chatSuggestions))
                                       ? mergedEmptyStateSuggestions(
                                           context,
                                           ref,
@@ -2262,7 +2276,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                           sessionId: sessionId,
                                         )
                                       : const [],
-                                  tips: defaultTips(hidden: ref.watch(slimModeProvider.select((s) => s.hidden))),
+                                  tips: pureMode
+                                      ? const []
+                                      : defaultTips(hidden: ref.watch(slimModeProvider.select((s) => s.hidden))),
                                   connecting: connAsync.isLoading,
                                   starting: starting,
                                   tidying: tidying,
@@ -2271,25 +2287,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                       ? _reconnect
                                       : null,
                                   onSuggestion: _onSuggestion,
-                                  options: NewChatOptions(
-                                    folderLabel: !hasFolders
-                                        ? null
-                                        : newFolder == null
-                                        ? context.l10n.shellFolders
-                                        : context.l10n.shellFolderLabel(newFolder.name),
-                                    onFolder: hasFolders ? _pickNewChatFolder : null,
-                                  ),
-                                  workspace: workspace != null
+                                  options: pureMode
+                                      ? null
+                                      : NewChatOptions(
+                                          folderLabel: !hasFolders
+                                              ? null
+                                              : newFolder == null
+                                              ? context.l10n.shellFolders
+                                              : context.l10n.shellFolderLabel(newFolder.name),
+                                          onFolder: hasFolders ? _pickNewChatFolder : null,
+                                        ),
+                                  workspace: pureMode
+                                      ? null
+                                      : workspace != null
                                       ? workspaceTitle(workspace)
                                       : inHostDefault
                                       ? context.l10n.viewEmptyHostDefaultDirectory
                                       : null,
-                                  onWorkspace: () => showWorkspaceSheet(
-                                    context,
-                                    onManage: () =>
-                                        Navigator.of(context)
-                                            .push(MaterialPageRoute<void>(builder: (_) => const WorkspacesPage())),
-                                  ),
+                                  onWorkspace: pureMode
+                                      ? null
+                                      : () => showWorkspaceSheet(
+                                          context,
+                                          onManage: () => Navigator.of(
+                                            context,
+                                          ).push(MaterialPageRoute<void>(builder: (_) => const WorkspacesPage())),
+                                        ),
                                 ),
                               ],
                             ),
@@ -2358,6 +2380,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                           ref.read(currentSessionProvider.notifier).select(null);
                         },
                   onCall: isChild || isDesktop ? null : _callFromHeader,
+                  pureMode: pureMode,
+                  onTogglePureMode: isChild || widget.back != null ? null : () => _setPureMode(!pureMode),
                   // The title pill opens the whole session's details (on a
                   // wide window it folds and unfolds the panel beside us).
                   onTitleTap: sessionId == null ? null : () => SessionDetailPage.open(context, sessionId, toggle: true),
@@ -2365,12 +2389,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                   // model is shown and picked at the composer's foot while typing.
                   // A new chat's title is only 「新对话」, so the model takes the
                   // header's right like on a wide window — picked before typing,
-                  // once there is an engine to send to.
-                  trailing: narrow && (sessionId != null || !connected)
+                  // once there is an engine to send to. In pure mode it always
+                  // stays in the header as one of the three visible buttons.
+                  trailing: !pureMode && narrow && (sessionId != null || !connected)
                       ? null
                       : ModelChip(
                           selection: sessionId == null ? pendingModel : chat?.model,
                           onSelected: _modelTarget(),
+                          onLongPress: pureMode ? () => _setPureMode(false) : null,
                           grouped: true,
                         ),
                 ),
@@ -2508,7 +2534,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                     duration: AppMotion.of(context, AppMotion.standard),
                     curve: AppMotion.std,
                     alignment: Alignment.bottomCenter,
-                    child: sessionId != null && !readOnly
+                    child: !pureMode && sessionId != null && !readOnly
                         ? PhoneSkillBanner(sessionId: sessionId, padding: const EdgeInsets.only(bottom: 8))
                         : const SizedBox(width: double.infinity),
                   ),
@@ -2533,36 +2559,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                   // each zero high when empty. Folded, they take
                   // one row (dock_stack.dart). They fold away
                   // while a phone on its side types.
-                  DockAside(
-                    aside: typing,
-                    child: BackdropGroup(
-                      child: DockStack(
-                        cards: [
-                          ...nativeDockSlots(sessionId: sessionId, backend: 'dsh', visible: !readOnly),
-                          if (sessionId != null) ...[
-                            TimelineDockSlot(sessionId: sessionId),
-                            TodoDockSlot(sessionId: sessionId),
-                            GoalDockSlot(sessionId: sessionId),
-                            ActivityStripSlot(
-                              sessionId: sessionId,
-                              onTap: () => _openRunningTrajectory(sessionId),
-                              // The todo bar shows it, unless it is folded behind the strip.
-                              todoProgress: ref.watch(dockFoldedProvider),
-                            ),
+                  if (!pureMode)
+                    DockAside(
+                      aside: typing,
+                      child: BackdropGroup(
+                        child: DockStack(
+                          cards: [
+                            ...nativeDockSlots(sessionId: sessionId, backend: 'dsh', visible: !readOnly),
+                            if (sessionId != null) ...[
+                              TimelineDockSlot(sessionId: sessionId),
+                              TodoDockSlot(sessionId: sessionId),
+                              GoalDockSlot(sessionId: sessionId),
+                              ActivityStripSlot(
+                                sessionId: sessionId,
+                                onTap: () => _openRunningTrajectory(sessionId),
+                                // The todo bar shows it, unless it is folded behind the strip.
+                                todoProgress: ref.watch(dockFoldedProvider),
+                              ),
+                            ],
+                            // It gives the activity strip its place while a reply generates.
+                            if (!readOnly) ComposerStripSlot(sessionId: sessionId, visible: !running),
                           ],
-                          // It gives the activity strip its place while a reply generates.
-                          if (!readOnly) ComposerStripSlot(sessionId: sessionId, visible: !running),
-                        ],
-                        accessory: pillsBesideStrip
-                            ? _stripRisk(sessionId, autoApprove: chat?.autoApprove ?? false)
-                            : null,
+                          accessory: pillsBesideStrip
+                              ? _stripRisk(sessionId, autoApprove: chat?.autoApprove ?? false)
+                              : null,
+                        ),
                       ),
                     ),
-                  ),
                   // The capsules (ui.json's and plugins'), led
                   // by the chat's pills; they step aside while a
                   // reply generates; nothing at all without any.
-                  if (!readOnly)
+                  if (!readOnly && !pureMode)
                     DockAside(
                       aside: typing,
                       child: NativeComposerBar(
@@ -2687,7 +2714,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                             ),
                           ),
                           keyboardInset: MediaQuery.viewInsetsOf(context).bottom,
-                          footer: viewport.composerOpens && !isChild
+                          footer: !pureMode && viewport.composerOpens && !isChild
                               ? ComposerModelPill(
                                   selection: sessionId == null ? pendingModel : chat?.model,
                                   onSelected: _modelTarget(),

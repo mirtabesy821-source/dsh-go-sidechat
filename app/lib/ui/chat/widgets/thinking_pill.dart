@@ -106,18 +106,6 @@ class _ThinkingPillState extends State<ThinkingPill> {
   /// 译文与"看译文还是原文":收起再展开也还在。
   final _translation = _TranslationHolder();
 
-  /// 第一帧窗口先关着,下一帧打开,[ExpandReveal] 才有得展开。
-  late bool _windowHeld = widget.growIn;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!_windowHeld) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _windowHeld = false);
-    });
-  }
-
   @override
   void didUpdateWidget(ThinkingPill oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -194,8 +182,9 @@ class _ThinkingPillState extends State<ThinkingPill> {
   @override
   Widget build(BuildContext context) {
     final active = widget.active;
-    final open = active || _expanded;
-    final preview = open ? '' : thinkingPreview(widget.reasoning);
+    // 默认折叠思维链（包括流式思考中），仅在用户手动点开后展开全文。
+    final open = _expanded;
+    final preview = (active || _expanded) ? '' : thinkingPreview(widget.reasoning);
     final heading = (active, _expanded, preview, widget.meta);
     if (heading != _headerInputs) {
       _headerInputs = heading;
@@ -203,9 +192,7 @@ class _ThinkingPillState extends State<ThinkingPill> {
     }
 
     Widget reasoningBody() {
-      if (!_expanded) return ThinkingTicker(text: widget.reasoning);
-      // 展开后,点正文本身和点头部一样收起。只在展开态挂这层手势:实时窗口
-      // 还要能长按选字/随列表滚动,不该多一个点击目标。
+      // 展开后,点正文本身和点头部一样收起。
       void collapse() => setState(() => _expanded = false);
       return _hasProviderScope(context)
           ? _TranslatableReasoning(
@@ -220,13 +207,9 @@ class _ThinkingPillState extends State<ThinkingPill> {
             );
     }
 
-    // 实时窗口和展开的全文共用同一个槽:同一时刻只画一块内容。两块各自
-    // 做动画会一段淡出、一段淡入,两段文字叠在一起闪。
     if (open) {
       _body = SmoothSize(
-        // 流式思考的块高按行瞬长。高度再做一次动画会和文字上滑、列表追底叠在
-        // 一起 —— 文字越快，看起来越像在上下抖。展开全文、收起时才要动画。
-        duration: active && !_expanded ? Duration.zero : AppMotion.of(context, AppMotion.quick),
+        duration: AppMotion.of(context, AppMotion.quick),
         alignment: AlignmentDirectional.topCenter,
         child: StreamThread(
           child: Padding(padding: const EdgeInsets.only(top: 4, bottom: 8), child: reasoningBody()),
@@ -239,8 +222,7 @@ class _ThinkingPillState extends State<ThinkingPill> {
       mainAxisSize: MainAxisSize.min,
       children: [
         _header,
-        // 一个槽:思考中是实时窗口,点开换成全文,一轮结束收起。
-        ExpandReveal(open: open && !_windowHeld, child: _body ?? const SizedBox.shrink()),
+        ExpandReveal(open: open, child: _body ?? const SizedBox.shrink()),
       ],
     );
   }

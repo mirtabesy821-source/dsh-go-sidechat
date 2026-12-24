@@ -64,6 +64,19 @@ class InterfacePage extends ConsumerWidget {
     return AppPage.list(
       title: l10n.hubSettingsInterface,
       children: [
+        SettingsSection(
+          title: l10n.pureModeTitle,
+          children: [
+            SettingsSwitchTile(
+              key: const ValueKey('interface-pure-mode'),
+              icon: AppIcons.pureMode,
+              title: l10n.pureModeTitle,
+              subtitle: l10n.pureModeSubtitle,
+              value: settings.pureMode,
+              onChanged: (v) => unawaited(ref.read(settingsProvider.notifier).setPureMode(v)),
+            ),
+          ],
+        ),
         const SlimModeSection(),
         // Nothing to choose with 伙伴 and 酒馆 both put away.
         if (modes.length > 1)

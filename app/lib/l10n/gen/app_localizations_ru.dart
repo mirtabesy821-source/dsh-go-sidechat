@@ -30859,6 +30859,24 @@ class L10nRu extends L10n {
   String get sideChatAnotherRunning => 'Another side chat is still responding…';
 
   @override
+  String get pureModeTitle => 'Чистый режим';
+
+  @override
+  String get pureModeSubtitle => 'Оставляет только выбор модели, новый чат и боковой чат. Проведите вправо или удерживайте кнопку модели для выхода.';
+
+  @override
+  String get pureModeEnter => 'Включить чистый режим';
+
+  @override
+  String get pureModeExit => 'Выйти из чистого режима';
+
+  @override
+  String get pureModeEnteredNotice => 'Чистый режим включён — свайп вправо или долгое нажатие на модель для выхода';
+
+  @override
+  String get pureModeExitedNotice => 'Чистый режим выключен';
+
+  @override
   String get slimTitle => 'Упрощённый режим';
 
   @override

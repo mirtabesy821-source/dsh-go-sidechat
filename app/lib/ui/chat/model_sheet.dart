@@ -162,11 +162,18 @@ class ComposerFootPill extends StatelessWidget {
 /// ✦ 和 ⌄。给多宽由顶栏量了再定([ChatHeader]),胶囊自己不猜屏宽:它的
 /// 最小固有宽度是「完整模型名、不带深度」,最大固有宽度是「名字加深度」。
 class ModelChip extends ConsumerWidget {
-  const ModelChip({super.key, required this.selection, required this.onSelected, this.grouped = false});
+  const ModelChip({
+    super.key,
+    required this.selection,
+    required this.onSelected,
+    this.onLongPress,
+    this.grouped = false,
+  });
 
   /// 当前生效的选择;null 时显示目录默认值。
   final ModelSelection? selection;
   final ValueChanged<ModelSelection> onSelected;
+  final VoidCallback? onLongPress;
   final bool grouped;
 
   // The chevron's glyph carries ~4 of its own air on the right: 12 + 0 on
@@ -263,6 +270,7 @@ class ModelChip extends ConsumerWidget {
       stadium: true,
       grouped: grouped,
       onTap: open,
+      onLongPress: onLongPress,
       child: Semantics(
         label: [
           l10n.viewModelLabel(label),
@@ -270,6 +278,7 @@ class ModelChip extends ConsumerWidget {
         ].join(l10n.viewListSeparator),
         button: true,
         onTap: open,
+        onLongPress: onLongPress,
         excludeSemantics: true,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44),

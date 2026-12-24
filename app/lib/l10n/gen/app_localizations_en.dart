@@ -29605,6 +29605,24 @@ class L10nEn extends L10n {
   String get sideChatAnotherRunning => 'Another side chat is still responding…';
 
   @override
+  String get pureModeTitle => 'Pure mode';
+
+  @override
+  String get pureModeSubtitle => 'Keep only model switch, new chat, and side chat buttons. Swipe right for the drawer or long-press the model chip to exit.';
+
+  @override
+  String get pureModeEnter => 'Enter pure mode';
+
+  @override
+  String get pureModeExit => 'Exit pure mode';
+
+  @override
+  String get pureModeEnteredNotice => 'Pure mode on — swipe right or long-press the model chip to exit';
+
+  @override
+  String get pureModeExitedNotice => 'Pure mode off';
+
+  @override
   String get slimTitle => 'Simple mode';
 
   @override

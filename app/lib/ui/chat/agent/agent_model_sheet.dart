@@ -65,7 +65,9 @@ String? agentShortModel(String? id) => id?.split('/').last.replaceFirst(RegExp(r
 /// The header's right capsule: 「Opus 4.5 · 高 ⌄」, the glass, type and
 /// insets of DSH's ModelChip. A tap opens [showAgentModelSheet].
 class AgentModelChip extends ConsumerWidget {
-  const AgentModelChip({super.key});
+  const AgentModelChip({super.key, this.onLongPress});
+
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -80,6 +82,7 @@ class AgentModelChip extends ConsumerWidget {
       stadium: true,
       grouped: true,
       onTap: open,
+      onLongPress: onLongPress,
       child: Semantics(
         label: [
           l10n.viewModelLabel(label),
@@ -87,6 +90,7 @@ class AgentModelChip extends ConsumerWidget {
         ].join(l10n.viewListSeparator),
         button: true,
         onTap: open,
+        onLongPress: onLongPress,
         excludeSemantics: true,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 44),

@@ -72,10 +72,13 @@ Offset _labelCenter(WidgetTester tester, String label) {
 void main() {
   setUpAll(loadTestFonts);
 
-  testWidgets('tapping the open body folds back to the live window while thinking', (tester) async {
+  testWidgets('thinking starts collapsed while active, expands on tap, and folds back when body is tapped', (tester) async {
     await tester.pumpWidget(_app(const ThinkingPill(reasoning: _reasoning, active: true)));
     await pumpFrames(tester, 4);
-    expect(_ticker, findsOneWidget);
+    expect(find.text('思考中'), findsOneWidget);
+    expect(_ticker, findsNothing);
+    expect(_body, findsNothing);
+    expect(find.text(_preview), findsNothing);
 
     await _expand(tester, active: true);
     expect(_body, findsOneWidget);
@@ -83,7 +86,7 @@ void main() {
 
     await tester.tapAt(tester.getCenter(_body));
     await pumpFrames(tester, 8);
-    expect(_ticker, findsOneWidget);
+    expect(_ticker, findsNothing);
     expect(_body, findsNothing);
   });
 

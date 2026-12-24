@@ -28,6 +28,7 @@ import '../../state/session_attention_state.dart';
 import '../../state/session_deletion_state.dart';
 import '../../state/session_list_refresh.dart';
 import '../../state/sessions_state.dart';
+import '../../state/settings_state.dart';
 import '../../state/slim_mode_state.dart';
 import '../../state/read_list_cache.dart';
 import '../../state/read_list_identity.dart';
@@ -37,6 +38,7 @@ import '../chat/media/media_format.dart' show chatTitleShown;
 import '../companion/companion_drawer_row.dart';
 import '../companion/companion_page.dart';
 import '../common/app_sheet.dart';
+import '../common/brief_notice.dart';
 import '../common/empty_view.dart';
 import '../common/pressable.dart';
 import '../common/scroll_edge_fade.dart';
@@ -173,6 +175,14 @@ class SessionsDrawer extends ConsumerWidget {
     // (网页界面 is still in 设置 › 界面).
     final companion = ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.companion)));
     final modes = ref.watch(slimModeProvider.select((s) => s.modes.length > 1));
+    final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
+    void togglePureMode() {
+      Feel.tick();
+      final next = !pureMode;
+      unawaited(ref.read(settingsProvider.notifier).setPureMode(next));
+      showBriefNotice(context, next ? context.l10n.pureModeEnteredNotice : context.l10n.pureModeExitedNotice);
+      onClose();
+    }
     final top = <Widget>[
       AnimatedSwitcher(
         duration: quick,
@@ -197,11 +207,13 @@ class SessionsDrawer extends ConsumerWidget {
                       ),
                       // 模式 (网页界面 is in it), quietly: the one solid element stays 新对话.
                       if (modes) ...[const ModeKey(), const SizedBox(width: 8)],
+                      _PureModeDrawerKey(active: pureMode, onTap: togglePureMode),
+                      const SizedBox(width: 8),
                       // When even the lockup's room is not enough, 新对话
                       // keeps its glyph and lets its words go.
                       NewChatButton(
                         onTap: newChat,
-                        compact: NewChatButton.widthOf(context) > box.maxWidth - (modes ? 36 + 8 : 0),
+                        compact: NewChatButton.widthOf(context) > box.maxWidth - (modes ? (36 + 8) * 2 : 36 + 8),
                       ),
                     ],
                   ),
@@ -390,6 +402,54 @@ class _RenderReportHeight extends RenderProxyBox {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (attached && identical(height, target)) target.value = value;
     });
+  }
+}
+
+/// 36dp toggle in the drawer top bar so Pure Mode can always be turned on or
+/// off after swiping open the left drawer.
+class _PureModeDrawerKey extends StatelessWidget {
+  const _PureModeDrawerKey({required this.active, required this.onTap});
+
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final label = active ? l10n.pureModeExit : l10n.pureModeEnter;
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        toggled: active,
+        label: label,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: SizedBox.square(
+          key: const ValueKey('drawer-pure-mode'),
+          dimension: 36,
+          child: active
+              ? Pressable(
+                  child: Material(
+                    color: scheme.primaryContainer,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: onTap,
+                      child: Center(child: Icon(AppIcons.pureMode, size: 19, color: scheme.primary)),
+                    ),
+                  ),
+                )
+              : GlassSurface(
+                  tier: GlassTier.pill,
+                  circle: true,
+                  onTap: onTap,
+                  child: Center(child: Icon(AppIcons.pureMode, size: 19, color: scheme.onSurface)),
+                ),
+        ),
+      ),
+    );
   }
 }
 

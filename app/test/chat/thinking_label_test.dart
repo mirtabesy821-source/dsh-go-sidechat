@@ -151,7 +151,7 @@ void main() {
     expect(_maskOver('乙'), findsNothing);
   });
 
-  testWidgets('growing reasoning leaves the header alone and updates the ticker', (tester) async {
+  testWidgets('growing reasoning leaves the header alone and stays collapsed by default', (tester) async {
     final thought = ValueNotifier('推');
     addTearDown(thought.dispose);
     await tester.pumpWidget(
@@ -170,7 +170,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 32));
       labels.add(tester.widget<ThinkingLabel>(find.byType(ThinkingLabel)));
     }
-    expect(tester.widget<ThinkingTicker>(find.byType(ThinkingTicker)).text, '推${'理' * 20}');
+    expect(find.byType(ThinkingTicker), findsNothing);
     expect(labels, hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
@@ -191,7 +191,7 @@ void main() {
       );
       expect(orb.state, OrbState.breathing);
       expect(find.byType(ThinkGlyph), findsNothing);
-      expect(find.descendant(of: find.byType(ThinkingPill), matching: find.byType(ThinkingTicker)), findsOneWidget);
+      expect(find.descendant(of: find.byType(ThinkingPill), matching: find.byType(ThinkingTicker)), findsNothing);
 
       await tester.pumpWidget(pill(false));
       await pumpFrames(tester);

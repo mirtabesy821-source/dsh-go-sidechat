@@ -775,6 +775,15 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     _focus.requestFocus();
   }
 
+  void _setPureMode(bool value) {
+    Feel.tick();
+    unawaited(ref.read(settingsProvider.notifier).setPureMode(value));
+    showBriefNotice(
+      context,
+      value ? context.l10n.pureModeEnteredNotice : context.l10n.pureModeExitedNotice,
+    );
+  }
+
   /// 「追问这段」 in an external agent chat (Antigravity, Codex, Claude Code, etc.):
   /// opens a sidechat draft attached to this agent conversation, answered via
   /// the connected DSH engine.
@@ -1082,6 +1091,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     ];
     // A phone on its side typing: the header and the bars step aside.
     final typing = ChatChrome.typingOf(context);
+    final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
     final headerHeight = ChatChrome.headerHeightOf(context, typing: typing);
     final empty = view.items.isEmpty && view.pending == null;
     // A conversation whose log is on its way is not a new chat: the place
@@ -1122,7 +1132,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
         host: _nativeHost,
         ref: ref,
         child: PetStage(
-          aside: typing,
+          aside: typing || pureMode,
           child: ChatChrome(
             edges: _edges,
             veiled: !empty,
@@ -1192,14 +1202,18 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                       unawaited(controller.newChat());
                     }
                   : null,
+              pureMode: pureMode,
+              onTogglePureMode: widget.back != null ? null : () => _setPureMode(!pureMode),
               // The title opens the conversation's details, as DSH's does
               // (on a wide window it folds and unfolds the panel beside us).
               onTitleTap: () => openAgentDetail(context, toggle: true),
               // As DSH: on a phone a started conversation's title needs the
               // room, and the model moves to the composer's foot. A new chat's
               // title is only 「新对话」: the model it will start on sits here,
-              // once there is a Host to send to.
-              trailing: narrow && (started || !connected) ? null : const AgentModelChip(),
+              // once there is a Host to send to. In pure mode it stays in the header.
+              trailing: !pureMode && narrow && (started || !connected)
+                  ? null
+                  : AgentModelChip(onLongPress: pureMode ? () => _setPureMode(false) : null),
               dshSession: false,
               sessionId: extSessionId,
               backend: view.backendId,
@@ -1264,59 +1278,61 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
               ),
               // Always show the compact permission entry above the composer when idle
               // (calm on default, highlighted with quick-reset on bypass).
-              SmoothSize(
-                duration: AppMotion.of(context, AppMotion.standard),
-                curve: AppMotion.std,
-                alignment: Alignment.bottomLeft,
-                child: activity == null && !typing && !awaited && hasModeEntry
-                    ? Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: PetPerch(
-                            kind: PerchKind.banner,
-                            child: AgentModeCapsule(view: modes),
+              if (!pureMode)
+                SmoothSize(
+                  duration: AppMotion.of(context, AppMotion.standard),
+                  curve: AppMotion.std,
+                  alignment: Alignment.bottomLeft,
+                  child: activity == null && !typing && !awaited && hasModeEntry
+                      ? Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: PetPerch(
+                              kind: PerchKind.banner,
+                              child: AgentModeCapsule(view: modes),
+                            ),
                           ),
-                        ),
-                      )
-                    : const SizedBox(width: double.infinity),
-              ),
+                        )
+                      : const SizedBox(width: double.infinity),
+                ),
               // The messages waiting for the turn, then the bars as DSH's
               // deck: the todo list, the goal, tasks, compaction, limits and
               // the run strip. They fold away while a phone on its side types.
-              DockAside(
-                aside: typing,
-                child: BackdropGroup(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AgentQueuedSlot(view: view),
-                      AgentDocks(
-                        view: view,
-                        strip: ActivityStripRise(
-                          activity: activity,
-                          // As DSH's: the slowest beat while it waits on you, else an even one.
-                          speedLevel: activity == null || activity.waiting || activity.kind == ActivityKind.stopping
-                              ? 0
-                              : 1,
-                          onTap: _openProgress,
-                          // The todo bar shows it, unless it is folded behind the strip.
-                          todoProgress: ref.watch(dockFoldedProvider),
-                          operatingSystem: ref.watch(operatingSystemProvider),
+              if (!pureMode)
+                DockAside(
+                  aside: typing,
+                  child: BackdropGroup(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AgentQueuedSlot(view: view),
+                        AgentDocks(
+                          view: view,
+                          strip: ActivityStripRise(
+                            activity: activity,
+                            // As DSH's: the slowest beat while it waits on you, else an even one.
+                            speedLevel: activity == null || activity.waiting || activity.kind == ActivityKind.stopping
+                                ? 0
+                                : 1,
+                            onTap: _openProgress,
+                            // The todo bar shows it, unless it is folded behind the strip.
+                            todoProgress: ref.watch(dockFoldedProvider),
+                            operatingSystem: ref.watch(operatingSystemProvider),
+                          ),
+                          // The mode stays a tap away beside the strip, as DSH's 「完全权限」 does.
+                          accessory: modeBesideStrip ? AgentModeStripChip(view: modes) : null,
                         ),
-                        // The mode stays a tap away beside the strip, as DSH's 「完全权限」 does.
-                        accessory: modeBesideStrip ? AgentModeStripChip(view: modes) : null,
-                      ),
-                      _AgentNativeComposerBar(
-                        sessionId: extSessionId,
-                        backend: view.backendId,
-                        visible: !view.running && !awaited,
-                      ),
-                    ],
+                        _AgentNativeComposerBar(
+                          sessionId: extSessionId,
+                          backend: view.backendId,
+                          visible: !view.running && !awaited,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               PetCover(
                 active: toolbarOpen,
                 child: ExpandableToolbar(
@@ -1387,7 +1403,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                       ),
                     ),
                     keyboardInset: MediaQuery.viewInsetsOf(context).bottom,
-                    footer: composerOpens ? const AgentComposerModelPill() : null,
+                    footer: !pureMode && composerOpens ? const AgentComposerModelPill() : null,
                     tray: ComposerTrayStack.maybe(
                       quote: switch (quote) {
                         final quote? => QuoteChip(

@@ -177,6 +177,7 @@ class AgentEmptyState extends ConsumerWidget {
         ),
       ],
     );
+    final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
     return Align(
       alignment: const Alignment(0, -0.25),
       child: SingleChildScrollView(
@@ -186,8 +187,8 @@ class AgentEmptyState extends ConsumerWidget {
           hero: _HeroMark(id: backendId, label: label, size: compact ? 34 : 44),
           title: label,
           subtitle: opening ? l10n.agentWelcomeStarting : agentIntro(l10n, backendId) ?? '',
-          options: options,
-          suggestions: ref.watch(settingsProvider.select((s) => s.chatSuggestions))
+          options: pureMode ? null : options,
+          suggestions: !pureMode && ref.watch(settingsProvider.select((s) => s.chatSuggestions))
               ? (ref.watch(nativeBridgeProvider) == null
                     ? suggestions(l10n)
                     : mergedEmptyStateSuggestions(
@@ -198,7 +199,7 @@ class AgentEmptyState extends ConsumerWidget {
                         sessionId: sessionId,
                       ))
               : const [],
-          tips: tips(l10n, backendId),
+          tips: pureMode ? const [] : tips(l10n, backendId),
           onSuggestion: (suggestion) => onSuggestion(suggestion.prompt),
         ),
       ),

@@ -22,5 +22,11 @@
   "sideChatMessageCount": "{count} messages",
   "sideChatTodayAt": "Today {time}",
   "sideChatDateAt": "{month}/{day} {time}",
-  "sideChatAnotherRunning": "Another side chat is still responding…"
+  "sideChatAnotherRunning": "Another side chat is still responding…",
+  "pureModeTitle": "Pure mode",
+  "pureModeSubtitle": "Keep only model switch, new chat, and side chat buttons. Swipe right for the drawer or long-press the model chip to exit.",
+  "pureModeEnter": "Enter pure mode",
+  "pureModeExit": "Exit pure mode",
+  "pureModeEnteredNotice": "Pure mode on — swipe right or long-press the model chip to exit",
+  "pureModeExitedNotice": "Pure mode off"
 }

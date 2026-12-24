@@ -146,6 +146,7 @@ class AdaptiveLayout {
     required bool hasSession,
     bool sidebarOpen = true,
     bool panelOpen = true,
+    bool hideLeft = false,
   }) {
     final windowClass = WindowClass.ofSize(window);
     if (windowClass != WindowClass.expanded) {
@@ -153,7 +154,8 @@ class AdaptiveLayout {
     }
     final inner = window.width - padding.left - padding.right;
     // The panel gives way first: down to its minimum, then it doesn't show.
-    final room = inner - AdaptiveMetrics.railWidth - AdaptiveMetrics.chatMin;
+    final leftReserve = hideLeft ? 0.0 : AdaptiveMetrics.railWidth;
+    final room = inner - leftReserve - AdaptiveMetrics.chatMin;
     final width = math.min(AdaptiveMetrics.panelIdeal(window.width), room);
     final available = hasSession && width >= AdaptiveMetrics.panelMin;
     final shown = available && panelOpen;
@@ -165,7 +167,7 @@ class AdaptiveLayout {
       AdaptiveMetrics.panelIdealMin,
       AdaptiveMetrics.panelMax,
     );
-    final fits = sidebarRoom >= (shown ? panelLowerBound : 0.0);
+    final fits = !hideLeft && sidebarRoom >= (shown ? panelLowerBound : 0.0);
     final fittedWidth = shown && fits
         ? math.min(width, (sidebarRoom / AdaptiveMetrics.panelStep).floorToDouble() * AdaptiveMetrics.panelStep)
         : width;
@@ -173,7 +175,11 @@ class AdaptiveLayout {
       windowClass: windowClass,
       window: window,
       padding: padding,
-      left: sidebarOpen && fits ? LeftPane.sidebar : LeftPane.rail,
+      left: hideLeft
+          ? LeftPane.none
+          : sidebarOpen && fits
+          ? LeftPane.sidebar
+          : LeftPane.rail,
       panelWidth: available ? fittedWidth : 0,
       panelAvailable: available,
       panelShown: shown,

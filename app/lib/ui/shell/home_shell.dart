@@ -23,6 +23,7 @@ import '../../state/hive_state.dart' show hiveAcrossBridgeProvider;
 import '../../state/quick_panel_state.dart';
 import '../../state/agent_backend_state.dart';
 import '../../state/sessions_state.dart' show currentSessionProvider;
+import '../../state/settings_state.dart';
 import '../bots/bot_alerts.dart';
 import '../common/fluid_bits.dart' show FluidFadeIn;
 import '../chat/agent_chat_screen.dart';
@@ -406,18 +407,21 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
     // Multi-select in a list on screen (the open drawer, or the sidebar):
     // back ends it before anything else.
     final selecting = ref.watch(drawerSelectionProvider.select((s) => s != null));
+    final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
     final layout = _layout = AdaptiveLayout.resolve(
       window: MediaQuery.sizeOf(context),
       padding: MediaQuery.paddingOf(context),
       hasSession: sessionId != null || external,
       sidebarOpen: prefs.sidebarOpen,
       panelOpen: prefs.panelOpen,
+      hideLeft: pureMode,
     );
     // No quick panel beside a sidebar (the swipes are off there), or once
-    // it's turned off: one left open goes, at once, as the window changes.
+    // it's turned off or in pure mode: one left open goes, at once, as the window changes.
     final sidebar = layout.left == LeftPane.sidebar;
     // With a conversation open the panel has that to show, whatever shortcuts it lists.
     final quickPanelOn =
+        !pureMode &&
         !sidebar &&
         ref.watch(quickPanelProvider.select((p) => p.available || (p.swipe && (sessionId != null || external))));
     if (!quickPanelOn && _quickPanel.value > 0) {
@@ -482,21 +486,27 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
                               gestures: {if (!sidebar) ..._drawerGestures, if (quickPanelOn) ..._quickPanelGestures},
                               child: chat,
                             ),
-                            sidebar: SessionsDrawer(
-                              key: const ValueKey('persistent-sidebar'),
-                              // It stays: picking a conversation just shows it.
-                              onClose: () {},
-                              onOpen: _openDestination,
-                            ),
-                            rail: AdaptiveRail(
-                              onMenu: _onMenu,
-                              menuTooltip: AdaptiveChrome.menuTooltipFor(layout),
-                              onSearch: _search,
-                              onHost: () =>
-                                  showHostSheet(context, onManage: () => _openDestination(DrawerDestination.remote)),
-                              onWeb: () => _openDestination(DrawerDestination.web),
-                              onSettings: () => _openDestination(DrawerDestination.settings),
-                            ),
+                            sidebar: pureMode
+                                ? null
+                                : SessionsDrawer(
+                                    key: const ValueKey('persistent-sidebar'),
+                                    // It stays: picking a conversation just shows it.
+                                    onClose: () {},
+                                    onOpen: _openDestination,
+                                  ),
+                            rail: pureMode
+                                ? null
+                                : AdaptiveRail(
+                                    onMenu: _onMenu,
+                                    menuTooltip: AdaptiveChrome.menuTooltipFor(layout),
+                                    onSearch: _search,
+                                    onHost: () => showHostSheet(
+                                      context,
+                                      onManage: () => _openDestination(DrawerDestination.remote),
+                                    ),
+                                    onWeb: () => _openDestination(DrawerDestination.web),
+                                    onSettings: () => _openDestination(DrawerDestination.settings),
+                                  ),
                             panel: !layout.panelAvailable
                                 ? null
                                 : external

@@ -22,5 +22,11 @@
   "sideChatMessageCount": "{count} messages",
   "sideChatTodayAt": "Today {time}",
   "sideChatDateAt": "{month}/{day} {time}",
-  "sideChatAnotherRunning": "Another side chat is still responding…"
+  "sideChatAnotherRunning": "Another side chat is still responding…",
+  "pureModeTitle": "순수 모드",
+  "pureModeSubtitle": "모델 전환, 새 대화, 사이드 채팅 버튼만 표시합니다. 오른쪽으로 스와이프하거나 모델 버튼을 길게 눌러 종료할 수 있습니다.",
+  "pureModeEnter": "순수 모드 켜기",
+  "pureModeExit": "순수 모드 끄기",
+  "pureModeEnteredNotice": "순수 모드 켜짐 — 오른쪽 스와이프 또는 모델 버튼 길게 누르기로 종료",
+  "pureModeExitedNotice": "순수 모드 꺼짐"
 }
