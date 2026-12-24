@@ -142,35 +142,41 @@ class _TurnNavigatorState extends State<TurnNavigator> {
       builder: (context, activeKey, _) {
         final effectiveActive = activeKey ?? entries.last.rowKey;
         if (!_open) {
-          return Padding(
-            padding: EdgeInsets.only(left: 2, top: top, bottom: bottom),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Semantics(
-                button: true,
-                label: l10n.turnNavTitle,
-                onTap: _toggle,
-                excludeSemantics: true,
-                child: Tooltip(
-                  message: l10n.turnNavTitle,
-                  child: GestureDetector(
-                    key: const ValueKey('turn-nav-rail'),
-                    behavior: HitTestBehavior.opaque,
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 600;
+              return Padding(
+                padding: EdgeInsets.only(left: wide ? 10 : 4, top: top, bottom: bottom),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Semantics(
+                    button: true,
+                    label: l10n.turnNavTitle,
                     onTap: _toggle,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(3, 12, 10, 12),
-                      child: _TickRail(
-                        entries: entries,
-                        activeRowKey: effectiveActive,
-                        activeColor: scheme.primary,
-                        idleColor: dsh.textTertiary.withValues(alpha: 0.45),
-                        surfaceColor: scheme.surface.withValues(alpha: 0.45),
+                    excludeSemantics: true,
+                    child: Tooltip(
+                      message: l10n.turnNavTitle,
+                      child: GestureDetector(
+                        key: const ValueKey('turn-nav-rail'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _toggle,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(wide ? 2 : 0, 10, 10, 10),
+                          child: _TickRail(
+                            entries: entries,
+                            activeRowKey: effectiveActive,
+                            wide: wide,
+                            activeColor: scheme.primary,
+                            idleColor: scheme.onSurfaceVariant.withValues(alpha: 0.42),
+                            iconColor: scheme.onSurfaceVariant,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           );
         }
 
@@ -311,18 +317,20 @@ class _TickRail extends StatelessWidget {
   const _TickRail({
     required this.entries,
     required this.activeRowKey,
+    required this.wide,
     required this.activeColor,
     required this.idleColor,
-    required this.surfaceColor,
+    required this.iconColor,
   });
 
   final List<TurnNavEntry> entries;
   final String activeRowKey;
+  final bool wide;
   final Color activeColor;
   final Color idleColor;
-  final Color surfaceColor;
+  final Color iconColor;
 
-  static const _maxTicks = 16;
+  static const _maxTicks = 14;
 
   @override
   Widget build(BuildContext context) {
@@ -335,29 +343,42 @@ class _TickRail extends StatelessWidget {
         ? activeIdx
         : ((activeIdx * (tickCount - 1)) / math.max(1, total - 1)).round();
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < tickCount; i++) ...[
-            if (i > 0) const SizedBox(height: 5),
-            AnimatedContainer(
-              duration: AppMotion.of(context, AppMotion.quick),
-              width: i == activeTick ? 11 : 6,
-              height: 2.5,
-              decoration: BoxDecoration(
-                color: i == activeTick ? activeColor : idleColor,
-                borderRadius: BorderRadius.circular(2),
-              ),
+    final activeWidth = wide ? 20.0 : 16.0;
+    final idleWidth = wide ? 12.0 : 10.0;
+    final tickGap = wide ? 6.5 : 5.5;
+
+    return GlassSurface(
+      tier: GlassTier.pill,
+      borderRadius: BorderRadius.circular(wide ? 18 : 14),
+      padding: EdgeInsets.symmetric(horizontal: wide ? 8 : 5, vertical: wide ? 10 : 8),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: activeWidth, minHeight: wide ? 34 : 30),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(AppIcons.turnNav, size: wide ? 15 : 13, color: iconColor),
+            SizedBox(height: wide ? 8 : 6),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < tickCount; i++) ...[
+                  if (i > 0) SizedBox(height: tickGap),
+                  AnimatedContainer(
+                    duration: AppMotion.of(context, AppMotion.quick),
+                    width: i == activeTick ? activeWidth : idleWidth,
+                    height: i == activeTick ? 3.5 : 2.5,
+                    decoration: BoxDecoration(
+                      color: i == activeTick ? activeColor : idleColor,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
-        ],
+        ),
       ),
     );
   }

@@ -455,6 +455,9 @@ abstract final class AppIcons {
   /// 纯净模式: focused distraction-free chat view.
   static const pureMode = DshGlyphs.scan;
 
+  /// 对话导航: left-edge turn outline rail.
+  static const turnNav = DshGlyphs.listBullets;
+
   /// 模式 › 酒馆 (role play).
   static const tavern = DshGlyphs.bookOpen;
   static const lorebook = DshGlyphs.globe;

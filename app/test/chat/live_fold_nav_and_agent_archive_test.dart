@@ -107,6 +107,51 @@ void main() {
       expect((rows[2] as ToolCallRow).item.callId, 'c2');
     });
 
+    test('splits pending approval out of a ToolGroupRow (>= 3 consecutive tools) during live fold', () {
+      final trace = TurnTrace(turn: 1, startSeq: 1, start: DateTime(2026), spans: const []);
+      const approval = ApprovalRequest(eventId: 'ev-group', sessionId: 's1', toolName: 'bash', callId: 'c4');
+      final rows = deriveRows(
+        items: [
+          user(1, '了解 skydive 用法'),
+          assistant(2, '', reasoning: '先查一下仓库和版本'),
+          tool('c1', 'grep', {'pattern': 'skydive'}, result: 'ok'),
+          tool('c2', 'read', {'file_path': 'README.md'}, result: 'ok'),
+          tool('c3', 'web_fetch', {'url': 'https://example.com'}, result: 'ok'),
+          tool('c4', 'bash', {'command': 'dsh --version'}, status: ToolStatus.running, pending: approval),
+        ],
+        turns: [trace],
+        running: true,
+        foldTurns: true,
+        foldLiveTurn: true,
+      );
+
+      expect(rows.map((r) => r.runtimeType), [UserRow, TurnProcessRow, ToolCallRow]);
+      final process = rows[1] as TurnProcessRow;
+      expect(process.live, isTrue);
+      expect(process.toolCalls, 3);
+      expect((rows[2] as ToolCallRow).item.callId, 'c4');
+      expect((rows[2] as ToolCallRow).item.pendingApproval?.eventId, 'ev-group');
+
+      // Once auto-answered, the tool folds back into the live process cleanly.
+      final autoRows = deriveRows(
+        items: [
+          user(1, '了解 skydive 用法'),
+          assistant(2, '', reasoning: '先查一下仓库和版本'),
+          tool('c1', 'grep', {'pattern': 'skydive'}, result: 'ok'),
+          tool('c2', 'read', {'file_path': 'README.md'}, result: 'ok'),
+          tool('c3', 'web_fetch', {'url': 'https://example.com'}, result: 'ok'),
+          tool('c4', 'bash', {'command': 'dsh --version'}, status: ToolStatus.running, pending: approval),
+        ],
+        turns: [trace],
+        running: true,
+        autoAnswered: const {'ev-group'},
+        foldTurns: true,
+        foldLiveTurn: true,
+      );
+      expect(autoRows.map((r) => r.runtimeType), [UserRow, TurnProcessRow]);
+      expect((autoRows[1] as TurnProcessRow).toolCalls, 4);
+    });
+
     testWidgets('live TurnProcess renders collapsed 思考中 row and expands on tap', (tester) async {
       final trace = TurnTrace(turn: 1, startSeq: 1, start: DateTime(2026), spans: const []);
       final liveRow = TurnProcessRow(
@@ -175,7 +220,10 @@ void main() {
 
       final rail = find.byKey(const ValueKey('turn-nav-rail'));
       expect(rail, findsOneWidget);
-      expect(tester.getRect(rail).left, lessThan(24));
+      final railRect = tester.getRect(rail);
+      expect(railRect.left, lessThan(24));
+      expect(railRect.width, greaterThanOrEqualTo(28));
+      expect(railRect.height, greaterThanOrEqualTo(48));
 
       await tester.tap(rail);
       await pumpFrames(tester, 6);

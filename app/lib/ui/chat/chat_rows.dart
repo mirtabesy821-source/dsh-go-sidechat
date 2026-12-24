@@ -435,9 +435,11 @@ List<ChatRow> deriveRows({
     final kept = <ChatRow>[];
     var toolCalls = 0;
     var messages = 0;
+    bool needsApproval(ToolChatItem item) =>
+        item.pendingApproval != null && !autoAnswered.contains(item.pendingApproval!.eventId);
     for (var i = start; i < foldEnd; i++) {
       switch (rows[i]) {
-        case final ToolCallRow row when row.item.pendingApproval != null:
+        case final ToolCallRow row when needsApproval(row.item):
           kept.add(row);
         case final ToolCallRow row when hasToolCard(row.item):
           toolCalls++;
@@ -447,8 +449,34 @@ List<ChatRow> deriveRows({
           toolCalls++;
           process.add(row);
         case final ToolGroupRow row:
-          toolCalls += row.tools.length;
-          process.add(row);
+          if (row.tools.any(needsApproval)) {
+            final normal = <ToolChatItem>[];
+            void flushNormal() {
+              if (normal.isEmpty) return;
+              toolCalls += normal.length;
+              if (normal.length >= groupAt) {
+                process.add(ToolGroupRow(List.of(normal)));
+              } else {
+                for (final t in normal) {
+                  process.add(ToolCallRow(t));
+                }
+              }
+              normal.clear();
+            }
+
+            for (final t in row.tools) {
+              if (needsApproval(t)) {
+                flushNormal();
+                kept.add(ToolCallRow(t));
+              } else {
+                normal.add(t);
+              }
+            }
+            flushNormal();
+          } else {
+            toolCalls += row.tools.length;
+            process.add(row);
+          }
         case final AssistantRow row:
           if (row.item.text.trim().isNotEmpty) messages++;
           process.add(row);
