@@ -73,6 +73,7 @@ import 'widgets/stream_motion.dart';
 import 'widgets/tool_row.dart';
 import 'widgets/turn_failure_text.dart' show modelRefusalCodes;
 import 'widgets/turn_footnote.dart';
+import 'widgets/turn_navigator.dart';
 import 'widgets/turn_process.dart';
 import 'widgets/user_bubble.dart';
 
@@ -319,9 +320,21 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     }
   }
 
+  final _activeTurnKey = ValueNotifier<String?>(null);
+
+  @override
+  void _onVisibleRowsChanged() => _syncActiveTurn();
+
+  void _syncActiveTurn() {
+    if (!mounted) return;
+    final next = activeTurnKeyFor(rows: _rows, laidOut: _laidOutRows().toList(), topInset: widget.topInset);
+    if (next != null && _activeTurnKey.value != next) _activeTurnKey.value = next;
+  }
+
   @override
   void dispose() {
     if (widget.toTop?.onTap == _goToTop) widget.toTop?.onTap = null;
+    _activeTurnKey.dispose();
     // This conversation's calls leave the tool summary caches with it.
     forgetToolSummaries({
       for (final item in _builtState?.items ?? const <ChatItem>[])
@@ -438,8 +451,10 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     if (s.loading || !foldTurns) {
       _settling.clear();
     } else if (_pinned && previous != null && !previous.loading && !identical(previous.turns, s.turns)) {
-      // 只在眼前这一轮结束时平滑收起；冷打开、加载历史和往上翻时直接收起。
-      _settling.addAll(_turnsSettling(previous.turns, s.turns));
+      // 只在眼前这一轮结束且运行中未预先折叠时平滑收起；冷打开、加载历史、往上翻或已实时折叠时直接收起。
+      for (final key in _turnsSettling(previous.turns, s.turns)) {
+        if (!_index.containsKey(key)) _settling.add(key);
+      }
     }
     final changed = !identical(s, previous);
     final cwd = ref.read(chatProvider(widget.sessionId).notifier).header?.cwd;
@@ -494,7 +509,13 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     final oldestTurn = s.turns.firstOrNull?.startSeq;
     if (oldestTurn != null) _oldestRowSeq = math.min(_oldestRowSeq ?? oldestTurn, oldestTurn);
     final prepended = previousOldest != null && _oldestRowSeq != null && _oldestRowSeq! < previousOldest;
-    _rows = _rowCache.update(s, foldTurns: foldTurns, artifacts: artifacts, compactTools: compactTools);
+    _rows = _rowCache.update(
+      s,
+      foldTurns: foldTurns,
+      foldLiveTurn: foldTurns,
+      artifacts: artifacts,
+      compactTools: compactTools,
+    );
     _index = _rowCache.index;
     // Only a draft streaming on keeps the other rows' widgets: anything else
     // may change what a row shows beyond its own item (running, pending,
@@ -1126,6 +1147,15 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
                       ),
                     ),
                   ),
+                ),
+              ),
+              Positioned.fill(
+                child: TurnNavigator(
+                  entries: extractTurnNavEntries(rows),
+                  activeRowKey: _activeTurnKey,
+                  topInset: widget.topInset,
+                  bottomInset: widget.bottomInset,
+                  onJump: (key) => unawaited(_landOn(key)),
                 ),
               ),
               // 浮层与阅读列边缘、与输入条之间都是 12(和顶栏、输入条同一层);

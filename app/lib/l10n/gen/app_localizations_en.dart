@@ -29623,6 +29623,26 @@ class L10nEn extends L10n {
   String get pureModeExitedNotice => 'Pure mode off';
 
   @override
+  String get agentSessionArchiveLocalHint => 'Hide from list on this device; restore anytime from Archived';
+
+  @override
+  String get agentSessionRestore => 'Restore';
+
+  @override
+  String get agentSessionRestoreAll => 'Restore all';
+
+  @override
+  String get agentSessionArchivedEmpty => 'No archived conversations';
+
+  @override
+  String get turnNavTitle => 'Conversation navigator';
+
+  @override
+  String turnNavCount(int count) {
+    return '$count turns';
+  }
+
+  @override
   String get slimTitle => 'Simple mode';
 
   @override

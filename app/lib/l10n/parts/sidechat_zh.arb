@@ -62,5 +62,18 @@
   "pureModeEnter": "进入纯净模式",
   "pureModeExit": "退出纯净模式",
   "pureModeEnteredNotice": "已开启纯净模式，右滑打开菜单或长按模型切换可退出",
-  "pureModeExitedNotice": "已退出纯净模式"
+  "pureModeExitedNotice": "已退出纯净模式",
+  "agentSessionArchiveLocalHint": "从列表隐藏（仅本机），可随时在已归档中恢复",
+  "agentSessionRestore": "恢复",
+  "agentSessionRestoreAll": "全部恢复",
+  "agentSessionArchivedEmpty": "没有已归档的对话",
+  "turnNavTitle": "对话导航",
+  "turnNavCount": "{count} 轮",
+  "@turnNavCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

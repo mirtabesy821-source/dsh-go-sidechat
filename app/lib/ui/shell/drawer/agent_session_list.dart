@@ -11,11 +11,15 @@ import '../../../desktop/ui/desktop_bits.dart' show desktopHoverFill;
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/agent_backend_state.dart';
+import '../../../state/agent_session_prefs.dart';
 import '../../../state/hosts_state.dart';
 import '../../../state/session_search.dart' show folderLabel;
 import '../../../state/workspaces_state.dart';
+import '../../common/app_sheet.dart';
+import '../../common/brief_notice.dart';
 import '../../common/empty_view.dart';
 import '../../common/pressable.dart';
+import '../../common/sheet_title_bar.dart';
 import '../../common/status_dot.dart';
 import '../../features/feature_format.dart' show formatWhen;
 import '../../theme/app_icons.dart';
@@ -206,15 +210,17 @@ final agentSessionsProvider = NotifierProvider.autoDispose.family<AgentSessionsC
 );
 
 /// A row of an agent's session list.
-typedef AgentSessionRow = ({AgentSessionSummary session, bool running, bool current});
+typedef AgentSessionRow = ({AgentSessionSummary session, bool running, bool current, bool pinned});
 
 String _folder(String? path) => (path ?? '').replaceAll(RegExp(r'[/\\]+$'), '');
 
 /// [agentSessionsProvider]'s list as it reads now: with the conversation on
 /// screen as the chat has it (its title, its last turn, whether it runs; a
-/// new one is there as soon as it has a session), newest first.
+/// new one is there as soon as it has a session), pinned first then newest first,
+/// with locally archived sessions filtered out.
 final agentSessionRowsProvider = Provider.autoDispose.family<List<AgentSessionRow>, String?>((ref, cwd) {
   final list = ref.watch(agentSessionsProvider(cwd));
+  final prefs = ref.watch(agentSessionPrefsProvider);
   final backend = ref.watch(activeAgentBackendProvider);
   final view = ref.watch(
     agentChatProvider.select(
@@ -252,21 +258,43 @@ final agentSessionRowsProvider = Provider.autoDispose.family<List<AgentSessionRo
         model: listed?.model,
       );
       listed == null ? sessions.add(now) : sessions[at] = now;
-      // One that has not had a turn yet is the newest there is.
-      DateTime when(AgentSessionSummary s) => s.updatedAt ?? (s.id == current ? DateTime(9999) : DateTime(0));
-      sessions.sort((a, b) => when(b).compareTo(when(a)));
     }
   }
-  return [
+  // Filter out locally archived conversations.
+  final visible = [
     for (final session in sessions)
+      if (!prefs.isArchived(session.id)) session,
+  ];
+  // Pinned first, then newest first (a live session with no turn yet is newest).
+  DateTime when(AgentSessionSummary s) => s.updatedAt ?? (s.id == current ? DateTime(9999) : DateTime(0));
+  visible.sort((a, b) {
+    final pinCmp = (prefs.isPinned(b.id) ? 1 : 0).compareTo(prefs.isPinned(a.id) ? 1 : 0);
+    if (pinCmp != 0) return pinCmp;
+    return when(b).compareTo(when(a));
+  });
+  return [
+    for (final session in visible)
       (
         session: session,
         current: session.id == current,
+        pinned: prefs.isPinned(session.id),
         running: session.id == current
             ? view.running
             : live[session.id] == 'running' || live[session.id] == 'requires-action',
       ),
   ];
+});
+
+/// Archived external agent sessions for the current host & backend, newest first.
+final archivedAgentSessionsProvider = Provider.autoDispose.family<List<AgentSessionSummary>, String?>((ref, cwd) {
+  final list = ref.watch(agentSessionsProvider(cwd));
+  final prefs = ref.watch(agentSessionPrefsProvider);
+  if (prefs.archived.isEmpty) return const [];
+  final byId = {for (final s in list.sessions) s.id: s};
+  return [
+    for (final id in prefs.archived)
+      byId[id] ?? AgentSessionSummary(id: id, title: id, cwd: cwd ?? ''),
+  ]..sort((a, b) => (b.updatedAt ?? DateTime(0)).compareTo(a.updatedAt ?? DateTime(0)));
 });
 
 /// The drawer's conversation list while an external agent engine is in use.
@@ -295,11 +323,19 @@ class _AgentSessionDrawerListState extends ConsumerState<AgentSessionDrawerList>
     );
     final list = ref.watch(agentSessionsProvider(cwd));
     final rows = ref.watch(agentSessionRowsProvider(cwd));
+    final archivedCount = ref.watch(agentSessionPrefsProvider.select((p) => p.archived.length));
+    final selected = ref.watch(agentDrawerSelectionProvider);
+    final selecting = selected != null;
     final sessions = ref.read(agentSessionsProvider(cwd).notifier);
 
     // Opened, reconnected, or on another list while open: what changed on the Host
     // meanwhile is asked for behind the rows. Closed, nothing is asked.
     final shown = TickerMode.valuesOf(context).enabled && ModalRoute.isCurrentOf(context) != false;
+    if (selecting && !shown) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(agentDrawerSelectionProvider.notifier).end();
+      });
+    }
     final client = ref.watch(agentBackendsConnectionProvider.select((c) => c?.client));
     final which = (ref.watch(activeHostProvider), client, backend, cwd);
     final needsInitialLoad = client != null && !list.loaded && !list.refreshing && !list.failed;
@@ -318,41 +354,330 @@ class _AgentSessionDrawerListState extends ConsumerState<AgentSessionDrawerList>
     });
 
     if (rows.isEmpty && !list.loaded && !list.failed) return const AgentSessionSkeleton();
-    return RefreshIndicator(
-      onRefresh: sessions.refresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
-        children: [
-          DrawerEyebrow(l10n.agentBackendHistoryTitle(label ?? backend)),
-          if (rows.isEmpty && list.failed)
-            EmptyView(
-              compact: true,
-              icon: AppIcons.offline,
-              title: l10n.agentBackendHistoryFailed,
-              actionLabel: l10n.commonRetry,
-              onAction: () => unawaited(sessions.refresh()),
-            )
-          else if (rows.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-              child: Text(
-                l10n.agentBackendHistoryEmpty,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (selecting)
+          _AgentSelectionBar(
+            count: selected.length,
+            allSelected: rows.isNotEmpty && selected.length >= rows.length,
+            onCancel: () => ref.read(agentDrawerSelectionProvider.notifier).end(),
+            onSelectAll: () => ref.read(agentDrawerSelectionProvider.notifier).selectAll([
+              for (final r in rows) r.session.id,
+            ]),
+            onPin: () {
+              final ids = selected.toList();
+              ref.read(agentDrawerSelectionProvider.notifier).end();
+              unawaited(ref.read(agentSessionPrefsProvider.notifier).pinAll(ids));
+            },
+            onArchive: () {
+              final ids = selected.toList();
+              ref.read(agentDrawerSelectionProvider.notifier).end();
+              _archiveIds(context, ids);
+            },
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: sessions.refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: DrawerEyebrow(l10n.agentBackendHistoryTitle(label ?? backend))),
+                    if (archivedCount > 0 && !selecting)
+                      TextButton.icon(
+                        key: const ValueKey('agent-archived-entry'),
+                        onPressed: () => unawaited(_showArchivedSheet(context, cwd: cwd, label: label ?? backend)),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: Icon(AppIcons.archive, size: 14, color: DshColors.of(context).textTertiary),
+                        label: Text(
+                          '${l10n.shellArchived} ($archivedCount)',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: DshColors.of(context).textTertiary),
+                        ),
+                      ),
+                  ],
+                ),
+                if (rows.isEmpty && list.failed)
+                  EmptyView(
+                    compact: true,
+                    icon: AppIcons.offline,
+                    title: l10n.agentBackendHistoryFailed,
+                    actionLabel: l10n.commonRetry,
+                    onAction: () => unawaited(sessions.refresh()),
+                  )
+                else if (rows.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                    child: Text(
+                      l10n.agentBackendHistoryEmpty,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: DshColors.of(context).textTertiary),
+                    ),
+                  ),
+                for (final row in rows)
+                  AgentSessionTile(
+                    key: ValueKey(row.session.id),
+                    row: row,
+                    // Inside one folder every row would say the same.
+                    folder: cwd == null,
+                    selecting: selecting,
+                    selected: selected?.contains(row.session.id) ?? false,
+                    onTap: () {
+                      if (selecting) {
+                        ref.read(agentDrawerSelectionProvider.notifier).toggle(row.session.id);
+                        return;
+                      }
+                      if (!row.current) unawaited(ref.read(agentChatProvider.notifier).resume(row.session));
+                      widget.onClose();
+                    },
+                    onLongPress: selecting
+                        ? null
+                        : () {
+                            Feel.press();
+                            unawaited(_showSessionActions(context, row));
+                          },
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _archiveIds(BuildContext context, List<String> ids, {String? singleTitle}) {
+    if (ids.isEmpty) return;
+    final currentId = ref.read(agentChatProvider).sessionId;
+    if (currentId != null && ids.contains(currentId)) {
+      unawaited(ref.read(agentChatProvider.notifier).newChat());
+    }
+    unawaited(ref.read(agentSessionPrefsProvider.notifier).archive(ids));
+    final l10n = context.l10n;
+    final message = ids.length == 1 && singleTitle != null
+        ? l10n.shellChatArchived(singleTitle)
+        : l10n.shellChatsArchived(ids.length);
+    ScaffoldMessenger.maybeOf(context)?.showUndoNotice(
+      message,
+      undoLabel: l10n.shellUndo,
+      onUndo: () => unawaited(ref.read(agentSessionPrefsProvider.notifier).unarchive(ids)),
+      window: const Duration(seconds: 5),
+    );
+  }
+
+  Future<void> _showSessionActions(BuildContext context, AgentSessionRow row) async {
+    final l10n = context.l10n;
+    final title = row.session.title.isEmpty ? l10n.commonNewChat : row.session.title;
+    final action = await showAppSheet<String>(
+      context,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SheetHeader(title),
+            SheetGroup(
+              children: [
+                ListTile(
+                  key: const ValueKey('agent-action-pin'),
+                  leading: Icon(row.pinned ? AppIcons.pinActive : AppIcons.pin),
+                  title: Text(row.pinned ? sheet.l10n.shellUnpin : sheet.l10n.commonPin),
+                  onTap: () => Navigator.pop(sheet, 'pin'),
+                ),
+                ListTile(
+                  key: const ValueKey('agent-action-select'),
+                  leading: const Icon(AppIcons.multiSelect),
+                  title: Text(sheet.l10n.shellMultiSelect),
+                  onTap: () => Navigator.pop(sheet, 'select'),
+                ),
+                ListTile(
+                  key: const ValueKey('agent-action-archive'),
+                  leading: const Icon(AppIcons.archive),
+                  title: Text(sheet.l10n.shellArchive),
+                  subtitle: Text(sheet.l10n.agentSessionArchiveLocalHint),
+                  onTap: () => Navigator.pop(sheet, 'archive'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || !context.mounted || action == null) return;
+    switch (action) {
+      case 'pin':
+        unawaited(ref.read(agentSessionPrefsProvider.notifier).togglePin(row.session.id));
+      case 'select':
+        ref.read(agentDrawerSelectionProvider.notifier).start(row.session.id);
+      case 'archive':
+        _archiveIds(context, [row.session.id], singleTitle: title);
+    }
+  }
+
+  Future<void> _showArchivedSheet(BuildContext context, {required String? cwd, required String label}) async {
+    await showAppSheet<void>(
+      context,
+      isScrollControlled: true,
+      builder: (sheet) => _ArchivedAgentSessionsSheet(cwd: cwd, label: label),
+    );
+  }
+}
+
+class _AgentSelectionBar extends StatelessWidget {
+  const _AgentSelectionBar({
+    required this.count,
+    required this.allSelected,
+    required this.onCancel,
+    required this.onSelectAll,
+    required this.onPin,
+    required this.onArchive,
+  });
+
+  final int count;
+  final bool allSelected;
+  final VoidCallback onCancel;
+  final VoidCallback onSelectAll;
+  final VoidCallback onPin;
+  final VoidCallback onArchive;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      child: Material(
+        color: scheme.primaryContainer.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(AppShape.md),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Row(
+            children: [
+              IconButton(
+                key: const ValueKey('agent-select-cancel'),
+                tooltip: l10n.commonCancel,
+                visualDensity: VisualDensity.compact,
+                onPressed: onCancel,
+                icon: const Icon(AppIcons.close, size: 18),
               ),
+              Expanded(
+                child: Text(
+                  l10n.shellSelectedCount(count),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelLarge,
+                ),
+              ),
+              if (!allSelected)
+                TextButton(
+                  key: const ValueKey('agent-select-all'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: onSelectAll,
+                  child: Text(l10n.shellSelectAll),
+                ),
+              IconButton(
+                key: const ValueKey('agent-select-pin'),
+                tooltip: l10n.commonPin,
+                visualDensity: VisualDensity.compact,
+                onPressed: count == 0 ? null : onPin,
+                icon: const Icon(AppIcons.pin, size: 18),
+              ),
+              IconButton(
+                key: const ValueKey('agent-select-archive'),
+                tooltip: l10n.shellArchive,
+                visualDensity: VisualDensity.compact,
+                onPressed: count == 0 ? null : onArchive,
+                icon: const Icon(AppIcons.archive, size: 18),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArchivedAgentSessionsSheet extends ConsumerWidget {
+  const _ArchivedAgentSessionsSheet({required this.cwd, required this.label});
+
+  final String? cwd;
+  final String label;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final archived = ref.watch(archivedAgentSessionsProvider(cwd));
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.75),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SheetTitleBar(
+              '${l10n.shellArchived} · $label',
+              actions: [
+                if (archived.isNotEmpty)
+                  TextButton(
+                    key: const ValueKey('agent-restore-all'),
+                    onPressed: () {
+                      unawaited(ref.read(agentSessionPrefsProvider.notifier).unarchiveAll());
+                      Navigator.of(context).pop();
+                    },
+                    child: Text(l10n.agentSessionRestoreAll),
+                  ),
+              ],
             ),
-          for (final row in rows)
-            AgentSessionTile(
-              key: ValueKey(row.session.id),
-              row: row,
-              // Inside one folder every row would say the same.
-              folder: cwd == null,
-              onTap: () {
-                if (!row.current) unawaited(ref.read(agentChatProvider.notifier).resume(row.session));
-                widget.onClose();
-              },
-            ),
-        ],
+            if (archived.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+                child: Text(
+                  l10n.agentSessionArchivedEmpty,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: DshColors.of(context).textTertiary),
+                ),
+              )
+            else
+              Flexible(
+                child: SingleChildScrollView(
+                  child: SheetGroup(
+                    margin: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
+                    children: [
+                      for (final session in archived)
+                        ListTile(
+                          key: ValueKey('archived-agent-${session.id}'),
+                          title: Text(
+                            session.title.isEmpty ? l10n.commonNewChat : session.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: switch (agentSessionDetail(session, folder: cwd == null)) {
+                            '' => null,
+                            final detail => Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          },
+                          trailing: TextButton(
+                            onPressed: () =>
+                                unawaited(ref.read(agentSessionPrefsProvider.notifier).unarchive([session.id])),
+                            child: Text(l10n.agentSessionRestore),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -367,13 +692,24 @@ String agentSessionDetail(AgentSessionSummary session, {bool folder = true, bool
 /// One of an agent's sessions in the drawer: [SessionTile]'s row with a quiet
 /// line under the title (时间 · 文件夹).
 class AgentSessionTile extends StatelessWidget {
-  const AgentSessionTile({super.key, required this.row, required this.onTap, this.folder = true});
+  const AgentSessionTile({
+    super.key,
+    required this.row,
+    required this.onTap,
+    this.onLongPress,
+    this.folder = true,
+    this.selecting = false,
+    this.selected = false,
+  });
 
   final AgentSessionRow row;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   /// Whether the second line names the folder.
   final bool folder;
+  final bool selecting;
+  final bool selected;
 
   static const height = 56.0;
 
@@ -388,8 +724,9 @@ class AgentSessionTile extends StatelessWidget {
     final tap = feelTap(onTap);
     final desktop = isDesktop;
     final dark = theme.brightness == Brightness.dark;
+    final highlighted = selecting ? selected : row.current;
     return Semantics(
-      selected: row.current,
+      selected: highlighted,
       label: [
         title,
         if (row.running) l10n.shellCurrentlyRunning,
@@ -397,6 +734,7 @@ class AgentSessionTile extends StatelessWidget {
       ].join(l10n.shellSemanticsSeparator),
       button: true,
       onTap: tap,
+      onLongPress: onLongPress,
       excludeSemantics: true,
       child: Pressable(
         scale: 0.985,
@@ -405,13 +743,14 @@ class AgentSessionTile extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: tap,
+            onLongPress: onLongPress,
             customBorder: shape,
             mouseCursor: desktop ? SystemMouseCursors.click : null,
             hoverColor: desktop ? desktopHoverFill(context) : null,
             highlightColor: desktop ? desktopHoverFill(context, pressed: true) : null,
             // Ink, so the splash draws over the fill; the fill fades in and out.
             child: TweenAnimationBuilder<double>(
-              tween: Tween(end: row.current ? 1 : 0),
+              tween: Tween(end: highlighted ? 1 : 0),
               duration: AppMotion.of(context, AppMotion.quick),
               curve: AppMotion.std,
               builder: (context, t, child) {
@@ -437,6 +776,14 @@ class AgentSessionTile extends StatelessWidget {
               },
               child: Row(
                 children: [
+                  if (selecting) ...[
+                    Icon(
+                      selected ? AppIcons.radioOn : AppIcons.radioOff,
+                      size: 20,
+                      color: selected ? scheme.primary : DshColors.of(context).textTertiary,
+                    ),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -467,6 +814,11 @@ class AgentSessionTile extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (row.pinned && !selecting)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Icon(AppIcons.pinActive, size: 14, color: DshColors.of(context).textTertiary),
+                    ),
                   AnimatedSwitcher(
                     duration: AppMotion.of(context, AppMotion.quick),
                     child: row.running

@@ -28,5 +28,11 @@
   "pureModeEnter": "ピュアモードをオン",
   "pureModeExit": "ピュアモードをオフ",
   "pureModeEnteredNotice": "ピュアモードをオンにしました（右スワイプまたはモデル長押しで解除）",
-  "pureModeExitedNotice": "ピュアモードをオフにしました"
+  "pureModeExitedNotice": "ピュアモードをオフにしました",
+  "agentSessionArchiveLocalHint": "この端末のリストから非表示（アーカイブからいつでも復元可能）",
+  "agentSessionRestore": "復元",
+  "agentSessionRestoreAll": "すべて復元",
+  "agentSessionArchivedEmpty": "アーカイブ済みの会話はありません",
+  "turnNavTitle": "会話ナビゲーター",
+  "turnNavCount": "{count} ターン"
 }

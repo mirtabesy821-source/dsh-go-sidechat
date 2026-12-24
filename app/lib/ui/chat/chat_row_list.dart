@@ -94,11 +94,105 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
   final Set<String> _settling = {};
   final Map<String, int> _fresh = {};
 
+  /// Left-edge turn navigator active turn + far-jump veil.
+  final _activeTurnKey = ValueNotifier<String?>(null);
+  late final _veil = AnimationController(vsync: this, value: 1);
+  double _veilShift = 0;
+  int _landings = 0;
+
   @override
   double get _topInset => widget.topInset;
 
   @override
   ValueNotifier<double>? get _scrolledUnder => widget.scrolledUnder;
+
+  @override
+  void _onVisibleRowsChanged() => _syncActiveTurn();
+
+  void _syncActiveTurn() {
+    if (!mounted) return;
+    final next = activeTurnKeyFor(rows: _rows, laidOut: _laidOutRows().toList(), topInset: widget.topInset);
+    if (next != null && _activeTurnKey.value != next) _activeTurnKey.value = next;
+  }
+
+  Iterable<({int index, double top})> _laidOutRows() sync* {
+    final viewport = _centerKey.currentContext?.findRenderObject()?.parent;
+    if (viewport is! RenderViewport || !viewport.hasSize) return;
+    final split = _split;
+    for (final (key, forward) in [(_beforeKey, false), (_centerKey, true)]) {
+      final sliver = key.currentContext?.findRenderObject();
+      if (sliver is! RenderSliverMultiBoxAdaptor) continue;
+      for (RenderBox? child = sliver.firstChild; child != null; child = sliver.childAfter(child)) {
+        final slot = (child.parentData! as SliverMultiBoxAdaptorParentData).index;
+        if (slot == null || !child.hasSize) continue;
+        final index = forward ? split + slot : split - 1 - slot;
+        if (index < 0 || index >= _rows.length) continue;
+        yield (index: index, top: child.localToGlobal(Offset.zero, ancestor: viewport).dy);
+      }
+    }
+  }
+
+  Future<void> _frame() {
+    final done = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) => done.complete());
+    WidgetsBinding.instance.ensureVisualUpdate();
+    return done.future;
+  }
+
+  Future<void> _landOn(String key) async {
+    final index = _index[key];
+    if (!mounted || index == null || !_scroll.hasClients) return;
+    final landing = ++_landings;
+    bool current() => mounted && landing == _landings && _scroll.hasClients;
+    final glide = AppMotion.of(context, AppMotion.slow);
+    final leave = AppMotion.of(context, AppMotion.quick);
+    final arrive = AppMotion.of(context, AppMotion.standard);
+    _pinned = false;
+    _turnHeadKey = null;
+    _goingUp = false;
+    _followWaiting = false;
+    _stopGlide();
+
+    final top = widget.topInset;
+    final position = _scroll.position;
+    final laidOut = _laidOutRows().toList();
+    if (laidOut.where((row) => row.index == index).firstOrNull case final row?) {
+      if (_veil.value < 1 || _veil.isAnimating) {
+        _veilShift = 0;
+        unawaited(_veil.animateTo(1, duration: arrive, curve: AppMotion.enter));
+      }
+      final to = (position.pixels + row.top - top).clamp(position.minScrollExtent, position.maxScrollExtent);
+      if (glide == Duration.zero) {
+        position.jumpTo(to);
+      } else {
+        await position.animateTo(to, duration: glide, curve: AppMotion.glide);
+      }
+      if (current()) _activeTurnKey.value = key;
+      return;
+    }
+
+    final up = laidOut.isEmpty || index < laidOut.map((row) => row.index).reduce(math.min);
+    _veilShift = up ? 8 : -8;
+    await _veil.animateTo(0, duration: leave, curve: AppMotion.exit);
+    final at = _index[key];
+    if (current() && at != null) {
+      setState(() {
+        _splitChosen = true;
+        _splitKey = at > 0 ? _rows[at - 1].key : null;
+      });
+      await _frame();
+      if (current()) {
+        final p = _scroll.position;
+        p.jumpTo((_anchorPixels - top).clamp(p.minScrollExtent, p.maxScrollExtent));
+        await _frame();
+        if (current() && p.pixels > p.maxScrollExtent) p.jumpTo(p.maxScrollExtent);
+      }
+    }
+    if (!mounted || landing != _landings) return;
+    _veilShift = up ? -12 : 12;
+    _activeTurnKey.value = key;
+    await _veil.animateTo(1, duration: arrive, curve: AppMotion.enter);
+  }
 
   @override
   int? _forwardSlotOf(String rowKey) {
@@ -126,6 +220,8 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
   @override
   void dispose() {
     if (widget.toTop?.onTap == _goToTop) widget.toTop?.onTap = null;
+    _activeTurnKey.dispose();
+    _veil.dispose();
     _glide.dispose();
     _scroll.dispose();
     _showJump.dispose();
@@ -185,8 +281,10 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
         _newCount.value = 0;
       });
     } else if (_pinned && hadSplit) {
-      // 只在眼前这一轮结束时平滑收起。
-      _settling.addAll(_ChatListState._turnsSettling(previousTurns, turns));
+      // 只在眼前这一轮结束且运行中未预先折叠时平滑收起。
+      for (final key in _ChatListState._turnsSettling(previousTurns, turns)) {
+        if (!previousKeys.containsKey(key)) _settling.add(key);
+      }
     }
     if (_settling.isNotEmpty) _ChatListState._settlePieces(_settling, _rows, _index, _afterFrame);
 
@@ -304,57 +402,74 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
 
         return Stack(
           children: [
-            Listener(
-              onPointerDown: (_) {
-                _fingers++;
-                // The list stops where it is, under the finger.
-                if (_gliding) {
-                  _stopGlide();
-                  _followWaiting = true;
-                }
-                _held = true;
-              },
-              onPointerUp: (_) => _onFingerUp(),
-              onPointerCancel: (_) => _onFingerUp(),
-              child: NotificationListener<ScrollMetricsNotification>(
-                onNotification: _onMetrics,
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _onScroll,
-                  child: CustomScrollView(
-                    controller: _scroll,
-                    physics: _physics,
-                    scrollBehavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-                    center: _centerKey,
-                    anchor: anchor,
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-                    slivers: [
-                      SliverToBoxAdapter(child: SizedBox(height: widget.topInset + AppSpace.sm)),
-                      SliverList(
-                        key: _beforeKey,
-                        delegate: SliverChildBuilderDelegate(
-                          (context, i) => frameAt(split - 1 - i),
-                          childCount: split,
-                          findChildIndexCallback: (key) {
-                            final i = key is ValueKey<String> ? _index[key.value] : null;
-                            return i == null || i >= split ? null : split - 1 - i;
-                          },
-                        ),
+            FadeTransition(
+              opacity: _veil,
+              child: AnimatedBuilder(
+                animation: _veil,
+                builder: (context, child) =>
+                    Transform.translate(offset: Offset(0, (1 - _veil.value) * _veilShift), child: child),
+                child: Listener(
+                  onPointerDown: (_) {
+                    _fingers++;
+                    // The list stops where it is, under the finger.
+                    if (_gliding) {
+                      _stopGlide();
+                      _followWaiting = true;
+                    }
+                    _held = true;
+                  },
+                  onPointerUp: (_) => _onFingerUp(),
+                  onPointerCancel: (_) => _onFingerUp(),
+                  child: NotificationListener<ScrollMetricsNotification>(
+                    onNotification: _onMetrics,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _onScroll,
+                      child: CustomScrollView(
+                        controller: _scroll,
+                        physics: _physics,
+                        scrollBehavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+                        center: _centerKey,
+                        anchor: anchor,
+                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+                        slivers: [
+                          SliverToBoxAdapter(child: SizedBox(height: widget.topInset + AppSpace.sm)),
+                          SliverList(
+                            key: _beforeKey,
+                            delegate: SliverChildBuilderDelegate(
+                              (context, i) => frameAt(split - 1 - i),
+                              childCount: split,
+                              findChildIndexCallback: (key) {
+                                final i = key is ValueKey<String> ? _index[key.value] : null;
+                                return i == null || i >= split ? null : split - 1 - i;
+                              },
+                            ),
+                          ),
+                          SliverList(
+                            key: _centerKey,
+                            delegate: SliverChildBuilderDelegate(
+                              (context, i) => frameAt(split + i),
+                              childCount: rows.length - split,
+                              findChildIndexCallback: (key) {
+                                final i = key is ValueKey<String> ? _index[key.value] : null;
+                                return i == null || i < split ? null : i - split;
+                              },
+                            ),
+                          ),
+                          SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
+                        ],
                       ),
-                      SliverList(
-                        key: _centerKey,
-                        delegate: SliverChildBuilderDelegate(
-                          (context, i) => frameAt(split + i),
-                          childCount: rows.length - split,
-                          findChildIndexCallback: (key) {
-                            final i = key is ValueKey<String> ? _index[key.value] : null;
-                            return i == null || i < split ? null : i - split;
-                          },
-                        ),
-                      ),
-                      SliverToBoxAdapter(child: SizedBox(height: bottomPad)),
-                    ],
+                    ),
                   ),
                 ),
+              ),
+            ),
+            Positioned.fill(
+              child: TurnNavigator(
+                entries: extractTurnNavEntries(rows),
+                activeRowKey: _activeTurnKey,
+                topInset: widget.topInset,
+                bottomInset: widget.bottomInset,
+                onJump: (key) => unawaited(_landOn(key)),
               ),
             ),
             Positioned(

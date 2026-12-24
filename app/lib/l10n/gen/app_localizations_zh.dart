@@ -28200,6 +28200,26 @@ class L10nZh extends L10n {
   String get pureModeExitedNotice => '已退出纯净模式';
 
   @override
+  String get agentSessionArchiveLocalHint => '从列表隐藏（仅本机），可随时在已归档中恢复';
+
+  @override
+  String get agentSessionRestore => '恢复';
+
+  @override
+  String get agentSessionRestoreAll => '全部恢复';
+
+  @override
+  String get agentSessionArchivedEmpty => '没有已归档的对话';
+
+  @override
+  String get turnNavTitle => '对话导航';
+
+  @override
+  String turnNavCount(int count) {
+    return '$count 轮';
+  }
+
+  @override
   String get slimTitle => '精简模式';
 
   @override

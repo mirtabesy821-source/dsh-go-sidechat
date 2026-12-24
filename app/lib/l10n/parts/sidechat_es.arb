@@ -28,5 +28,11 @@
   "pureModeEnter": "Activar modo puro",
   "pureModeExit": "Salir del modo puro",
   "pureModeEnteredNotice": "Modo puro activado: desliza a la derecha o mantén pulsado el modelo para salir",
-  "pureModeExitedNotice": "Modo puro desactivado"
+  "pureModeExitedNotice": "Modo puro desactivado",
+  "agentSessionArchiveLocalHint": "Ocultar de la lista en este dispositivo; restaurable desde Archivados",
+  "agentSessionRestore": "Restaurar",
+  "agentSessionRestoreAll": "Restaurar todo",
+  "agentSessionArchivedEmpty": "No hay conversaciones archivadas",
+  "turnNavTitle": "Navegador de conversación",
+  "turnNavCount": "{count} turnos"
 }

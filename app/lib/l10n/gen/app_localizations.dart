@@ -51587,6 +51587,42 @@ abstract class L10n {
   /// **'已退出纯净模式'**
   String get pureModeExitedNotice;
 
+  /// No description provided for @agentSessionArchiveLocalHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'从列表隐藏（仅本机），可随时在已归档中恢复'**
+  String get agentSessionArchiveLocalHint;
+
+  /// No description provided for @agentSessionRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复'**
+  String get agentSessionRestore;
+
+  /// No description provided for @agentSessionRestoreAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部恢复'**
+  String get agentSessionRestoreAll;
+
+  /// No description provided for @agentSessionArchivedEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有已归档的对话'**
+  String get agentSessionArchivedEmpty;
+
+  /// No description provided for @turnNavTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话导航'**
+  String get turnNavTitle;
+
+  /// No description provided for @turnNavCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 轮'**
+  String turnNavCount(int count);
+
   /// No description provided for @slimTitle.
   ///
   /// In zh, this message translates to:

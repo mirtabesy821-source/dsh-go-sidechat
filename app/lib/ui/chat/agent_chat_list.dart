@@ -262,6 +262,7 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
       commands: made.commands,
       turns: made.turns,
       foldTurns: fold,
+      foldLiveTurn: fold,
     );
   }
 

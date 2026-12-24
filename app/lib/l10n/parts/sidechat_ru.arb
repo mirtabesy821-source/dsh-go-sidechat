@@ -28,5 +28,11 @@
   "pureModeEnter": "Включить чистый режим",
   "pureModeExit": "Выйти из чистого режима",
   "pureModeEnteredNotice": "Чистый режим включён — свайп вправо или долгое нажатие на модель для выхода",
-  "pureModeExitedNotice": "Чистый режим выключен"
+  "pureModeExitedNotice": "Чистый режим выключен",
+  "agentSessionArchiveLocalHint": "Скрыть из списка на этом устройстве; можно восстановить из архива",
+  "agentSessionRestore": "Восстановить",
+  "agentSessionRestoreAll": "Восстановить все",
+  "agentSessionArchivedEmpty": "Нет архивных диалогов",
+  "turnNavTitle": "Навигатор по диалогу",
+  "turnNavCount": "{count} раунд."
 }

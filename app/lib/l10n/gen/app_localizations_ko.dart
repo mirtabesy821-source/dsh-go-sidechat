@@ -28348,6 +28348,26 @@ class L10nKo extends L10n {
   String get pureModeExitedNotice => '순수 모드 꺼짐';
 
   @override
+  String get agentSessionArchiveLocalHint => '이 기기의 목록에서 숨김(보관함에서 언제든 복원 가능)';
+
+  @override
+  String get agentSessionRestore => '복원';
+
+  @override
+  String get agentSessionRestoreAll => '모두 복원';
+
+  @override
+  String get agentSessionArchivedEmpty => '보관된 대화가 없습니다';
+
+  @override
+  String get turnNavTitle => '대화 내비게이터';
+
+  @override
+  String turnNavCount(int count) {
+    return '$count턴';
+  }
+
+  @override
   String get slimTitle => '간편 모드';
 
   @override

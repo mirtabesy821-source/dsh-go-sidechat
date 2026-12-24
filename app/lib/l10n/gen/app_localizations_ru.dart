@@ -30877,6 +30877,26 @@ class L10nRu extends L10n {
   String get pureModeExitedNotice => 'Чистый режим выключен';
 
   @override
+  String get agentSessionArchiveLocalHint => 'Скрыть из списка на этом устройстве; можно восстановить из архива';
+
+  @override
+  String get agentSessionRestore => 'Восстановить';
+
+  @override
+  String get agentSessionRestoreAll => 'Восстановить все';
+
+  @override
+  String get agentSessionArchivedEmpty => 'Нет архивных диалогов';
+
+  @override
+  String get turnNavTitle => 'Навигатор по диалогу';
+
+  @override
+  String turnNavCount(int count) {
+    return '$count раунд.';
+  }
+
+  @override
   String get slimTitle => 'Упрощённый режим';
 
   @override

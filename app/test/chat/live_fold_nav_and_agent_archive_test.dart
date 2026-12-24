@@ -1,0 +1,240 @@
+// Verifies:
+// 1. Live folding of thinking + tool calls into one collapsed 「思考中」 row,
+//    keeping pending approvals and streaming final answers outside.
+// 2. Left-edge TurnNavigator rail, popover, and jump-to-turn on ChatRowList.
+// 3. External agent local pin / archive / restore persistence.
+
+import 'package:dsh_app/state/agent_backend_state.dart';
+import 'package:dsh_app/state/agent_session_prefs.dart';
+import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/ui/chat/chat_list.dart' show ChatRowList;
+import 'package:dsh_app/ui/chat/chat_rows.dart';
+import 'package:dsh_app/ui/chat/widgets/turn_process.dart';
+import 'package:dsh_app/ui/fx/orbs/thinking_orb.dart';
+import 'package:dsh_client/dsh_client.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/harness.dart';
+import 'support/sample_chat.dart';
+
+class _FixedActiveBackend extends AgentBackendChoiceController {
+  _FixedActiveBackend(this.backend);
+
+  final String? backend;
+
+  @override
+  String? build() => backend;
+}
+
+class _FixedHost extends ActiveHostController {
+  @override
+  HostRef build() => HostRef.local;
+}
+
+void main() {
+  setUpAll(loadTestFonts);
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    AgentSessionPrefsController.clearMemoryForTest();
+  });
+
+  group('live turn folding (thinking + tools)', () {
+    test('folds running thinking and tool calls into one live TurnProcessRow', () {
+      final trace = TurnTrace(turn: 1, startSeq: 1, start: DateTime(2026), spans: const []);
+      final rows = deriveRows(
+        items: [
+          user(1, '帮我查代码'),
+          assistant(2, '', reasoning: '先读取文件', streaming: false),
+          tool('c1', 'read_file', {'path': 'a.dart'}, result: 'ok'),
+          tool('c2', 'bash', {'command': 'ls'}, status: ToolStatus.running),
+        ],
+        turns: [trace],
+        running: true,
+        foldTurns: true,
+        foldLiveTurn: true,
+      );
+
+      expect(rows.map((r) => r.runtimeType), [UserRow, TurnProcessRow]);
+      final process = rows[1] as TurnProcessRow;
+      expect(process.live, isTrue);
+      expect(process.active, isTrue);
+      expect(process.toolCalls, 2);
+      expect(process.rows, isNotEmpty);
+    });
+
+    test('keeps streaming final answer directly below collapsed live TurnProcessRow', () {
+      final trace = TurnTrace(turn: 1, startSeq: 1, start: DateTime(2026), spans: const []);
+      final rows = deriveRows(
+        items: [
+          user(1, '解释原因'),
+          tool('c1', 'read_file', {'path': 'a.dart'}, result: 'ok'),
+          assistant(3, '原因如下：', reasoning: '已经查到', streaming: true),
+        ],
+        turns: [trace],
+        running: true,
+        foldTurns: true,
+        foldLiveTurn: true,
+      );
+
+      expect(rows.map((r) => r.runtimeType), [UserRow, TurnProcessRow, AssistantRow]);
+      final process = rows[1] as TurnProcessRow;
+      expect(process.live, isTrue);
+      expect(process.active, isFalse);
+      final answer = rows[2] as AssistantRow;
+      expect(answer.item.text, '原因如下：');
+      expect(answer.item.reasoning, isEmpty);
+    });
+
+    test('keeps pending approval tool row outside the live fold', () {
+      final trace = TurnTrace(turn: 1, startSeq: 1, start: DateTime(2026), spans: const []);
+      const approval = ApprovalRequest(eventId: 'ev1', sessionId: 's1', toolName: 'bash', callId: 'c2');
+      final rows = deriveRows(
+        items: [
+          user(1, '清理目录'),
+          tool('c1', 'read_file', {'path': 'a.dart'}, result: 'ok'),
+          tool('c2', 'bash', {'command': 'rm -rf tmp'}, status: ToolStatus.running, pending: approval),
+        ],
+        turns: [trace],
+        running: true,
+        foldTurns: true,
+        foldLiveTurn: true,
+      );
+
+      expect(rows.map((r) => r.runtimeType), [UserRow, TurnProcessRow, ToolCallRow]);
+      expect((rows[2] as ToolCallRow).item.callId, 'c2');
+    });
+
+    testWidgets('live TurnProcess renders collapsed 思考中 row and expands on tap', (tester) async {
+      final trace = TurnTrace(turn: 1, startSeq: 1, start: DateTime(2026), spans: const []);
+      final liveRow = TurnProcessRow(
+        trace,
+        [ToolCallRow(tool('c1', 'read_file', {'path': 'a.dart'}, result: 'ok'))],
+        toolCalls: 1,
+        messages: 0,
+        live: true,
+        active: true,
+      );
+
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: TurnProcess(
+              row: liveRow,
+              buildRow: (r) => Text('child:${r.key}'),
+              gapBefore: (_, _) => 4,
+            ),
+          ),
+        ),
+      );
+      await pumpFrames(tester, 4);
+
+      expect(find.text('思考中'), findsOneWidget);
+      expect(find.byType(ThinkingOrb), findsOneWidget);
+      expect(find.text('child:tc1'), findsNothing);
+
+      await tester.tap(find.text('思考中'));
+      await pumpFrames(tester, 6);
+      expect(find.text('child:tc1'), findsOneWidget);
+
+      await tester.tap(find.text('思考中'));
+      await pumpFrames(tester, 6);
+      expect(find.text('child:tc1'), findsNothing);
+    });
+  });
+
+  group('left-edge TurnNavigator', () {
+    testWidgets('renders rail on left edge, opens outline, and jumps to earlier turn', (tester) async {
+      usePhoneView(tester);
+      final rows = <ChatRow>[
+        for (var i = 1; i <= 12; i++) ...[
+          UserRow(user(i * 2 - 1, '第 $i 个问题：热力学公式怎么推导')),
+          AssistantRow(assistant(i * 2, '第 $i 个回答\n${'内容一行\n' * 12}')),
+        ],
+      ];
+
+      await tester.pumpWidget(
+        testApp(
+          Scaffold(
+            body: ChatRowList(
+              rows: rows,
+              topInset: 48,
+              bottomInset: 64,
+              buildRow: (row) => switch (row) {
+                UserRow(:final item) => SizedBox(height: 48, child: Text(item.text)),
+                AssistantRow(:final item) => SizedBox(height: 220, child: Text(item.text)),
+                _ => const SizedBox.shrink(),
+              },
+            ),
+          ),
+        ),
+      );
+      await pumpFrames(tester, 8);
+
+      final rail = find.byKey(const ValueKey('turn-nav-rail'));
+      expect(rail, findsOneWidget);
+      expect(tester.getRect(rail).left, lessThan(24));
+
+      await tester.tap(rail);
+      await pumpFrames(tester, 6);
+
+      expect(find.byKey(const ValueKey('turn-nav-panel')), findsOneWidget);
+      expect(find.text('12 轮'), findsOneWidget);
+
+      final firstItem = find.byKey(const ValueKey('turn-nav-item-u1'));
+      expect(firstItem, findsOneWidget);
+      await tester.tap(firstItem);
+      await pumpFrames(tester, 16);
+
+      expect(find.byKey(const ValueKey('turn-nav-panel')), findsNothing);
+      expect(find.text('第 1 个问题：热力学公式怎么推导'), findsOneWidget);
+    });
+  });
+
+  group('external agent local pin and archive', () {
+    test('AgentSessionPrefsController persists pin, archive, and restore', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final container = ProviderContainer(
+        overrides: [
+          activeHostProvider.overrideWith(_FixedHost.new),
+          activeAgentBackendProvider.overrideWithValue('acp:agy'),
+          agentBackendChoiceProvider.overrideWith(() => _FixedActiveBackend('acp:agy')),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final notifier = container.read(agentSessionPrefsProvider.notifier);
+      await notifier.togglePin('s1');
+      await notifier.archive(['s2', 's3']);
+
+      var state = container.read(agentSessionPrefsProvider);
+      expect(state.isPinned('s1'), isTrue);
+      expect(state.isArchived('s2'), isTrue);
+      expect(state.isArchived('s3'), isTrue);
+
+      await notifier.unarchive(['s2']);
+      state = container.read(agentSessionPrefsProvider);
+      expect(state.isArchived('s2'), isFalse);
+      expect(state.isArchived('s3'), isTrue);
+
+      await notifier.unarchiveAll();
+      expect(container.read(agentSessionPrefsProvider).archived, isEmpty);
+
+      // Verify persistence survives memory cache clear.
+      AgentSessionPrefsController.clearMemoryForTest();
+      final container2 = ProviderContainer(
+        overrides: [
+          activeHostProvider.overrideWith(_FixedHost.new),
+          activeAgentBackendProvider.overrideWithValue('acp:agy'),
+          agentBackendChoiceProvider.overrideWith(() => _FixedActiveBackend('acp:agy')),
+        ],
+      );
+      addTearDown(container2.dispose);
+      container2.read(agentSessionPrefsProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(container2.read(agentSessionPrefsProvider).isPinned('s1'), isTrue);
+    });
+  });
+}

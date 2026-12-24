@@ -162,8 +162,8 @@ void main() {
     await _pumpHome(tester, size: const Size(400, 800), session: 's1', pureMode: true);
 
     expect(find.byKey(const ValueKey('chat-menu')), findsNothing);
-    // Swipe right to pull open the left sessions drawer while in Pure Mode.
-    await tester.dragFrom(const Offset(40, 300), const Offset(280, 0));
+    // Swipe right from the left edge to pull open the sessions drawer while in Pure Mode.
+    await tester.dragFrom(const Offset(1, 300), const Offset(320, 0));
     await pumpFrames(tester, 12);
 
     final drawerToggle = find.byKey(const ValueKey('drawer-pure-mode'));

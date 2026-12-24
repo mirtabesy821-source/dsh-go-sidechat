@@ -28,5 +28,11 @@
   "pureModeEnter": "순수 모드 켜기",
   "pureModeExit": "순수 모드 끄기",
   "pureModeEnteredNotice": "순수 모드 켜짐 — 오른쪽 스와이프 또는 모델 버튼 길게 누르기로 종료",
-  "pureModeExitedNotice": "순수 모드 꺼짐"
+  "pureModeExitedNotice": "순수 모드 꺼짐",
+  "agentSessionArchiveLocalHint": "이 기기의 목록에서 숨김(보관함에서 언제든 복원 가능)",
+  "agentSessionRestore": "복원",
+  "agentSessionRestoreAll": "모두 복원",
+  "agentSessionArchivedEmpty": "보관된 대화가 없습니다",
+  "turnNavTitle": "대화 내비게이터",
+  "turnNavCount": "{count}턴"
 }

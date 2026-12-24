@@ -38,6 +38,9 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
   /// After every scroll: near the top, older history can be loaded.
   void _maybeLoadOlder(ScrollMetrics metrics) {}
 
+  /// Called after scroll or metrics updates so [TurnNavigator] can refresh its active turn.
+  void _onVisibleRowsChanged() {}
+
   /// Slot index of [rowKey] inside [_centerKey] (`index - split`), or null when
   /// absent or before the center split.
   int? _forwardSlotOf(String rowKey) => null;
@@ -353,6 +356,7 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
 
   void _applyMetrics(ScrollMetrics metrics) {
     _reportScrolledUnder(metrics);
+    _onVisibleRowsChanged();
     final hasClients = _scroll.hasClients;
     final target = hasClients ? _followTarget(_scroll.position) : metrics.maxScrollExtent;
     final gap = hasClients ? target - _scroll.position.pixels : 0.0;
@@ -440,6 +444,7 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
       _hasNew.value = false;
       _newCount.value = 0;
     }
+    _onVisibleRowsChanged();
     _maybeLoadOlder(metrics);
   }
 

@@ -28297,6 +28297,26 @@ class L10nJa extends L10n {
   String get pureModeExitedNotice => 'ピュアモードをオフにしました';
 
   @override
+  String get agentSessionArchiveLocalHint => 'この端末のリストから非表示（アーカイブからいつでも復元可能）';
+
+  @override
+  String get agentSessionRestore => '復元';
+
+  @override
+  String get agentSessionRestoreAll => 'すべて復元';
+
+  @override
+  String get agentSessionArchivedEmpty => 'アーカイブ済みの会話はありません';
+
+  @override
+  String get turnNavTitle => '会話ナビゲーター';
+
+  @override
+  String turnNavCount(int count) {
+    return '$count ターン';
+  }
+
+  @override
   String get slimTitle => 'シンプルモード';
 
   @override

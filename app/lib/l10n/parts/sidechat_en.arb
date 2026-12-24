@@ -28,5 +28,11 @@
   "pureModeEnter": "Enter pure mode",
   "pureModeExit": "Exit pure mode",
   "pureModeEnteredNotice": "Pure mode on — swipe right or long-press the model chip to exit",
-  "pureModeExitedNotice": "Pure mode off"
+  "pureModeExitedNotice": "Pure mode off",
+  "agentSessionArchiveLocalHint": "Hide from list on this device; restore anytime from Archived",
+  "agentSessionRestore": "Restore",
+  "agentSessionRestoreAll": "Restore all",
+  "agentSessionArchivedEmpty": "No archived conversations",
+  "turnNavTitle": "Conversation navigator",
+  "turnNavCount": "{count} turns"
 }

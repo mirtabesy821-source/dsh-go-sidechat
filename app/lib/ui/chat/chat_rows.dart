@@ -145,7 +145,15 @@ final class ArtifactCardRow extends ChatRow {
 /// 运行中插话把一轮切成几片时,每一片各收一行:插话之前的片 [cut] 是那条
 /// 插话的 seq,最后一片(带最终回答和脚注)[cut] 为 null。
 final class TurnProcessRow extends ChatRow {
-  const TurnProcessRow(this.trace, this.rows, {required this.toolCalls, required this.messages, this.cut});
+  const TurnProcessRow(
+    this.trace,
+    this.rows, {
+    required this.toolCalls,
+    required this.messages,
+    this.cut,
+    this.live = false,
+    this.active = false,
+  });
   final TurnTrace trace;
   final List<ChatRow> rows;
 
@@ -158,6 +166,12 @@ final class TurnProcessRow extends ChatRow {
   /// 这一片结束在哪条插话(用户消息的 seq);一轮的最后一片为 null。
   final int? cut;
 
+  /// True while the owning turn is still running (live fold of thinking + tools).
+  final bool live;
+
+  /// True while [live] and no final answer text has started streaming yet.
+  final bool active;
+
   /// 最后一片沿用 `tp<轮起点>`(列表的收起动画、展开状态都按它认);
   /// 插话之前的片再带上插话的 seq,各片互不相串。
   @override
@@ -166,7 +180,7 @@ final class TurnProcessRow extends ChatRow {
     null => 'tp${trace.startSeq}',
   };
   @override
-  bool get stable => true;
+  bool get stable => !live;
 }
 
 /// 结束的一轮没有可挂脚注的回复(出错、被停下、只有工具调用):
@@ -227,6 +241,7 @@ List<ChatRow> deriveRows({
   List<CommandNotice> commands = const [],
   List<TurnTrace> turns = const [],
   bool foldTurns = false,
+  bool foldLiveTurn = false,
   List<TurnArtifacts> artifacts = const [],
   bool compactTools = false,
 }) {
@@ -403,6 +418,79 @@ List<ChatRow> deriveRows({
     return keptAnswer == null ? null : start + 1 + keptAnswer;
   }
 
+  /// While a turn is running, fold its thinking, tool calls, and interim
+  /// messages into one collapsed live [TurnProcessRow] so only a single
+  /// 「思考中」 row appears above any streaming final output. Pending approval
+  /// rows and native tool cards stay outside so they remain actionable.
+  void foldLive() {
+    final start = pieceStart;
+    if (start == null || pieceEnd <= start) return;
+    AssistantRow? answerRow;
+    var foldEnd = pieceEnd;
+    if (rows[pieceEnd - 1] case final AssistantRow tail when tail.item.text.trim().isNotEmpty) {
+      answerRow = tail;
+      foldEnd = pieceEnd - 1;
+    }
+    final process = <ChatRow>[];
+    final kept = <ChatRow>[];
+    var toolCalls = 0;
+    var messages = 0;
+    for (var i = start; i < foldEnd; i++) {
+      switch (rows[i]) {
+        case final ToolCallRow row when row.item.pendingApproval != null:
+          kept.add(row);
+        case final ToolCallRow row when hasToolCard(row.item):
+          toolCalls++;
+          process.add(ToolCallRow(row.item, card: ToolCardPlacement.rowOnly));
+          kept.add(ToolCallRow(row.item, card: ToolCardPlacement.cardOnly));
+        case final ToolCallRow row:
+          toolCalls++;
+          process.add(row);
+        case final ToolGroupRow row:
+          toolCalls += row.tools.length;
+          process.add(row);
+        case final AssistantRow row:
+          if (row.item.text.trim().isNotEmpty) messages++;
+          process.add(row);
+        case final NoticeRowData row:
+          process.add(row);
+        case final row:
+          kept.add(row);
+      }
+    }
+    if (answerRow != null && answerRow.item.reasoning.trim().isNotEmpty) {
+      final (thinking, reply) = _splitReasoning(answerRow.item);
+      process.add(AssistantRow(thinking));
+      answerRow = AssistantRow(reply);
+    }
+    if (process.isEmpty) return;
+    // Plain Q&A with a single thinking row and no tools already renders as one
+    // collapsed ThinkingPill row.
+    if (toolCalls == 0 && messages == 0 && process.length <= 1) return;
+    final liveTrace =
+        turn ??
+        TurnTrace(
+          turn: 0,
+          startSeq: _firstSeqIn(rows, start, pieceEnd) ?? 0,
+          start: DateTime.fromMillisecondsSinceEpoch(0),
+          spans: const [],
+        );
+    final replacement = [
+      TurnProcessRow(
+        liveTrace,
+        List.unmodifiable(process),
+        toolCalls: toolCalls,
+        messages: messages,
+        live: true,
+        active: answerRow == null,
+      ),
+      ...kept,
+      ?answerRow,
+    ];
+    rows.replaceRange(start, pieceEnd, replacement);
+    pieceEnd = start + replacement.length;
+  }
+
   /// 收尾当前这一片。[cut] 为 null:这一轮到这里结束(不知道属于哪一轮的
   /// 内容也按结束算),挂脚注、接改动卡和 [artifactsBefore] 之前结束的轮的
   /// 产物卡(null = 剩下的全部);否则是插话 [cut] 把这一轮切开的地方,
@@ -514,6 +602,7 @@ List<ChatRow> deriveRows({
   }
   if (running) {
     flushTools(live: true);
+    if (foldLiveTurn) foldLive();
   } else {
     close();
   }
@@ -537,6 +626,20 @@ List<ChatRow> deriveRows({
   return rows;
 }
 
+int? _firstSeqIn(List<ChatRow> rows, int start, int end) {
+  for (var i = start; i < end; i++) {
+    final seq = switch (rows[i]) {
+      AssistantRow(:final item) => item.seq,
+      ToolCallRow(:final item) => item.seq,
+      ToolGroupRow(:final tools) => tools.first.seq,
+      NoticeRowData(:final item) => item.seq,
+      _ => null,
+    };
+    if (seq != null) return seq;
+  }
+  return null;
+}
+
 /// 回答自己的思考收进过程行:拆成只有思考的一条和只有正文的一条。
 (AssistantChatItem, AssistantChatItem) _splitReasoning(AssistantChatItem item) => (
   AssistantChatItem(
@@ -555,6 +658,7 @@ List<ChatRow> deriveRows({
     time: item.time,
     text: item.text,
     reasoning: '',
+    streaming: item.streaming,
     interrupted: item.interrupted,
     usage: item.usage,
     model: item.model,

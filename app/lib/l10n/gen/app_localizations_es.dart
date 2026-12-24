@@ -29999,6 +29999,26 @@ class L10nEs extends L10n {
   String get pureModeExitedNotice => 'Modo puro desactivado';
 
   @override
+  String get agentSessionArchiveLocalHint => 'Ocultar de la lista en este dispositivo; restaurable desde Archivados';
+
+  @override
+  String get agentSessionRestore => 'Restaurar';
+
+  @override
+  String get agentSessionRestoreAll => 'Restaurar todo';
+
+  @override
+  String get agentSessionArchivedEmpty => 'No hay conversaciones archivadas';
+
+  @override
+  String get turnNavTitle => 'Navegador de conversación';
+
+  @override
+  String turnNavCount(int count) {
+    return '$count turnos';
+  }
+
+  @override
   String get slimTitle => 'Modo simple';
 
   @override

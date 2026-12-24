@@ -7,11 +7,16 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../../l10n/l10n.dart';
+import '../../common/think_glyph.dart';
+import '../../fx/orbs/thinking_orb.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../chat_rows.dart';
 import 'stream_row.dart';
+import 'thinking_pill.dart' show ThinkingLabel;
 import 'tool_images.dart';
+
+const _liveBrandBlue = Color(0xFF4D6BFE);
 
 /// 一轮结束后收起的过程:一行安静的摘要,点开在下面按原样列出思考、
 /// 工具调用和中间消息,左边一道细线表示"属于这一轮"([StreamThread])。
@@ -98,9 +103,17 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
 
   /// Automatic completion follows ChatList's content boundary, without the
   /// title compensation used when the person manually expands the process.
-  late bool _settling = widget.settle;
+  late bool _settling = widget.settle && !widget.row.live;
 
   bool get _open => _reveal.status == AnimationStatus.forward || _reveal.status == AnimationStatus.completed;
+
+  @override
+  void didUpdateWidget(TurnProcess oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.row.live && !widget.row.live && _open) {
+      _reveal.reverse();
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -167,10 +180,37 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    final label = turnProcessLabel(widget.row);
+    final l10n = context.l10n;
+    final live = widget.row.live;
+    final active = live && widget.row.active;
+    final label = live ? (active ? l10n.chatThinkingActive : l10n.chatThinking) : turnProcessLabel(widget.row);
     final rows = widget.row.rows;
     final open = _open;
-    final stripImages = open ? const <ToolImageRef>[] : collectToolImageRefs(_toolsInRows(rows));
+    final stripImages = live || open ? const <ToolImageRef>[] : collectToolImageRefs(_toolsInRows(rows));
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final brand = dark ? Color.lerp(_liveBrandBlue, Colors.white, 0.3)! : _liveBrandBlue;
+
+    final Widget lead = live
+        ? SizedBox.square(
+            dimension: StreamRow.lead,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: brand.withValues(alpha: dark ? 0.18 : 0.10),
+                shape: Squircle.border(StreamRow.lead * 0.32),
+              ),
+              child: Center(
+                child: active
+                    ? ThinkingOrb(
+                        state: OrbState.breathing,
+                        size: OrbSize.px20,
+                        displaySize: 18,
+                        ink: OrbInk.tint(brand),
+                      )
+                    : ThinkGlyph(size: 15, color: brand),
+              ),
+            ),
+          )
+        : StreamLead(child: Icon(AppIcons.completed, size: 18, color: DshColors.of(context).textTertiary));
 
     final header = StreamRowFrame(
       onTap: _toggle,
@@ -185,10 +225,15 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
               onTap: _toggle,
               child: Row(
                 children: [
-                  StreamLead(child: Icon(AppIcons.completed, size: 18, color: DshColors.of(context).textTertiary)),
+                  lead,
                   const SizedBox(width: StreamRow.gap),
                   Expanded(
-                    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: StreamRow.label(context)),
+                    child: live
+                        ? Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: ThinkingLabel(label, active: active),
+                          )
+                        : Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: StreamRow.label(context)),
                   ),
                 ],
               ),

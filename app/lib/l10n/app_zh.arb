@@ -17301,6 +17301,19 @@
   "pureModeExit": "退出纯净模式",
   "pureModeEnteredNotice": "已开启纯净模式，右滑打开菜单或长按模型切换可退出",
   "pureModeExitedNotice": "已退出纯净模式",
+  "agentSessionArchiveLocalHint": "从列表隐藏（仅本机），可随时在已归档中恢复",
+  "agentSessionRestore": "恢复",
+  "agentSessionRestoreAll": "全部恢复",
+  "agentSessionArchivedEmpty": "没有已归档的对话",
+  "turnNavTitle": "对话导航",
+  "turnNavCount": "{count} 轮",
+  "@turnNavCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "slimTitle": "精简模式",
   "slimFooter": "开着的才会出现；关掉的会从侧栏、设置和小技巧里收起。数据都留着，再打开就回来。收起伙伴小屋时，「她一直在」会一起关掉。",
   "slimInterfaceValue": "{mode} · 精简",
