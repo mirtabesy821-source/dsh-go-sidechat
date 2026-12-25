@@ -189,9 +189,12 @@ void main() {
       final pill = find.byKey(const ValueKey('quota-island-pill'));
       expect(pill, findsOneWidget);
       final pillRect = tester.getRect(pill);
-      // Centered horizontally on the 1024-wide tablet top bar.
+      // Centered horizontally on the 1024-wide chat column and positioned
+      // cleanly below ChatHeader (barHeight = 56) so it never overlaps
+      // the title pill, ModelChip, or action buttons.
       expect(pillRect.center.dx, closeTo(512, 8));
-      expect(pillRect.top, lessThan(80));
+      expect(pillRect.top, greaterThanOrEqualTo(80));
+      expect(pillRect.top, lessThan(100));
       expect(find.text('DS ¥42.8'), findsOneWidget);
       expect(find.text('Codex 78%'), findsOneWidget);
       expect(find.text('AGY 94%'), findsOneWidget);
@@ -201,7 +204,18 @@ void main() {
       await tester.tap(pill);
       await pumpFrames(tester, 8);
 
-      expect(find.byKey(const ValueKey('quota-island-panel')), findsOneWidget);
+      // Dismiss scrim must stay fully transparent (no full-screen dimming).
+      final scrimBox = tester.widget<ColoredBox>(
+        find.descendant(of: find.byKey(const ValueKey('quota-island-scrim')), matching: find.byType(ColoredBox)),
+      );
+      expect(scrimBox.color.a, equals(0));
+
+      // Expanded panel must be fully opaque (no semi-transparent bleed-through).
+      final panelBox = tester.widget<DecoratedBox>(find.byKey(const ValueKey('quota-island-panel')));
+      final panelDecoration = panelBox.decoration as BoxDecoration;
+      expect(panelDecoration.color, isNotNull);
+      expect(panelDecoration.color!.a, equals(1.0));
+
       expect(find.byKey(const ValueKey('quota-card-deepseek')), findsOneWidget);
       expect(find.byKey(const ValueKey('quota-card-codex')), findsOneWidget);
       expect(find.byKey(const ValueKey('quota-card-antigravity')), findsOneWidget);
@@ -249,7 +263,7 @@ void main() {
       expect(find.byKey(const ValueKey('quota-island-pill')), findsNothing);
     });
 
-    testWidgets('centers the capsule on the window when the chat column is offset', (tester) async {
+    testWidgets('stays centered inside the chat column below ChatHeader when panels are open', (tester) async {
       useWindow(tester, const Size(1200, 800));
       const layout = AdaptiveLayout(
         windowClass: WindowClass.expanded,
@@ -292,7 +306,11 @@ void main() {
       await pumpFrames(tester, 6);
       final pill = find.byKey(const ValueKey('quota-island-pill'));
       expect(pill, findsOneWidget);
-      expect(tester.getRect(pill).center.dx, closeTo(600, 8));
+      final rect = tester.getRect(pill);
+      expect(rect.center.dx, closeTo(layout.chatRect.center.dx, 8));
+      expect(rect.left, greaterThanOrEqualTo(layout.chatRect.left));
+      expect(rect.right, lessThanOrEqualTo(layout.chatRect.right));
+      expect(rect.top, greaterThanOrEqualTo(56));
     });
   });
 }

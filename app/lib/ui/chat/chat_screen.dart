@@ -2228,7 +2228,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
             generate: readOnly ? null : generate,
             risk: !pillsBesideStrip,
           );
-    final headerHeight = ChatChrome.headerHeightOf(context, typing: typing);
+    final headerHeight = ChatChrome.headerHeightOf(context, typing: typing, pureMode: pureMode);
 
     Widget backdrop(Widget child) {
       final framed = widget.backdrop ? WallpaperBackdrop(child: child) : child;

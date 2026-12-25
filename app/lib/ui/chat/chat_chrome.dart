@@ -103,11 +103,11 @@ class ChatChrome extends StatelessWidget {
   /// status bar while the header is aside ([typing]). On desktop [ChatLayout]
   /// starts the body slot directly below the header bar so scrolled content
   /// never collides with the floating header pills.
-  static double headerHeightOf(BuildContext context, {required bool typing}) => typing
-      ? MediaQuery.paddingOf(context).top + AppSpace.sm
-      : isDesktop
-      ? AppSpace.sm
-      : ChatHeader.heightOf(context);
+  static double headerHeightOf(BuildContext context, {required bool typing, bool pureMode = false}) {
+    if (typing) return MediaQuery.paddingOf(context).top + AppSpace.sm;
+    final quotaClearance = pureMode ? 0.0 : QuotaIsland.clearance;
+    return (isDesktop ? AppSpace.sm : ChatHeader.heightOf(context)) + quotaClearance;
+  }
 
   @override
   Widget build(BuildContext context) {

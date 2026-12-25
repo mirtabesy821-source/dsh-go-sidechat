@@ -16,8 +16,6 @@ import '../../../state/balance_state.dart';
 import '../../../state/connection_state.dart' show activeConnectionProvider, HostConnection;
 import '../../../state/quota_dashboard_state.dart';
 import '../../../state/settings_state.dart';
-import '../../common/side_insets.dart' show sideInsetFor;
-import '../../shell/adaptive/adaptive_scaffold.dart' show AdaptiveChrome;
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../balance_widgets.dart' show formatMoney, openTopUp;
@@ -68,9 +66,15 @@ Color _toneColor(BuildContext context, QuotaTone tone, {bool onDarkIsland = fals
 
 /// Top-center Dynamic Island overlay mounted on [ChatChrome].
 ///
-/// Hidden in Pure Mode so Pure Mode preserves its minimal 3-button chrome.
+/// Sits cleanly below [ChatHeader] so it never overlaps the title pill,
+/// model switcher, or action buttons in any layout. Hidden in Pure Mode so
+/// Pure Mode preserves its minimal 3-button chrome.
 class QuotaIsland extends ConsumerStatefulWidget {
   const QuotaIsland({super.key});
+
+  /// Vertical headroom reserved below [ChatHeader] so the chat's top message
+  /// rests cleanly beneath the floating capsule when Pure Mode is off.
+  static const double clearance = 36.0;
 
   @override
   ConsumerState<QuotaIsland> createState() => _QuotaIslandState();
@@ -129,17 +133,6 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
     unawaited(ref.read(quotaDashboardProvider.notifier).refresh(force: true));
   }
 
-  /// The chat column is narrower than the window when the rail/sidebar/panel
-  /// are open. Center the capsule on the glass, not on that column.
-  double _screenCenterShift(BuildContext context, double chatWidth) {
-    final layout = AdaptiveChrome.maybeOf(context)?.layout;
-    if (layout == null || layout.window.width <= 0) return 0;
-    final chatLeft = layout.isExpanded
-        ? math.max(layout.leftExtent, layout.padding.left)
-        : sideInsetFor(layout.padding);
-    return layout.window.width / 2 - (chatLeft + chatWidth / 2);
-  }
-
   @override
   Widget build(BuildContext context) {
     final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
@@ -153,21 +146,20 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 680;
-        final centerShift = _screenCenterShift(context, constraints.maxWidth);
-        final pillHeight = wide ? 32.0 : 26.0;
-        // Wide/tablet: dead center inside the header bar's empty middle span.
-        // Narrow phone: tucked neatly right beneath the header pills so it
-        // never overlaps the title pill or model chip.
-        final top = wide ? safeTop + (barHeight - pillHeight) / 2 : safeTop + barHeight - 2;
+        final wide = constraints.maxWidth >= 560;
+        final pillHeight = wide ? 30.0 : 26.0;
+        // Always sit cleanly below ChatHeader (never on the same row as the
+        // title pill, ModelChip, or action buttons), centered inside the chat
+        // column so neither sidebar nor detail panel ever causes collisions.
+        final top = safeTop + barHeight + 2;
 
         if (!_open) {
           return Padding(
-            padding: EdgeInsets.only(top: top),
+            padding: EdgeInsets.fromLTRB(12, top, 12, 0),
             child: Align(
               alignment: Alignment.topCenter,
-              child: Transform.translate(
-                offset: Offset(centerShift, 0),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
                 child: _CollapsedIsland(
                   balance: balance,
                   quota: quota,
@@ -182,9 +174,8 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
         }
 
         final maxPanelW = math.min(420.0, math.max(260.0, constraints.maxWidth - 24));
-        final maxPanelH = math.min(580.0, math.max(240.0, constraints.maxHeight - safeTop - 44));
-        final expandedTop = safeTop + (wide ? 10.0 : 8.0);
-        final scrimColor = DshSurfaces.of(context).scrim.withValues(alpha: 0.28);
+        final expandedTop = top;
+        final maxPanelH = math.min(580.0, math.max(240.0, constraints.maxHeight - expandedTop - 24));
 
         return Stack(
           children: [
@@ -193,7 +184,7 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
                 key: const ValueKey('quota-island-scrim'),
                 behavior: HitTestBehavior.opaque,
                 onTap: _close,
-                child: ColoredBox(color: scrimColor),
+                child: const ColoredBox(color: Colors.transparent),
               ),
             ),
             Positioned(
@@ -203,7 +194,7 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
               child: Align(
                 alignment: Alignment.topCenter,
                 child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.92, end: 1.0),
+                  tween: Tween(begin: 0.94, end: 1.0),
                   duration: AppMotion.of(context, AppMotion.emphasized),
                   curve: Curves.easeOutCubic,
                   builder: (context, scale, child) => Transform.scale(
@@ -438,81 +429,108 @@ class _ExpandedIsland extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final dsh = DshColors.of(context);
+    final surfaces = DshSurfaces.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final panelColor = surfaces.sheet.fallbackFill.withValues(alpha: 1.0);
+    final borderColor = dark
+        ? Colors.white.withValues(alpha: 0.12)
+        : scheme.outlineVariant.withValues(alpha: 0.55);
 
-    return GlassSurface(
+    return DecoratedBox(
       key: const ValueKey('quota-island-panel'),
-      tier: GlassTier.card,
-      borderRadius: BorderRadius.circular(26),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Top drag-handle pill visual cue + header actions
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Center(
-              child: Container(
-                width: 34,
-                height: 3.5,
-                decoration: BoxDecoration(
-                  color: scheme.onSurfaceVariant.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
+      decoration: BoxDecoration(
+        color: panelColor,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: borderColor, width: 0.8),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.44 : 0.14),
+            blurRadius: 32,
+            offset: const Offset(0, 12),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 6),
-            child: Row(
-              children: [
-                Text(
-                  l10n.quotaIslandTitle,
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                if (quota.loading) ...[
-                  const SizedBox(width: 8),
-                  SizedBox.square(
-                    dimension: 12,
-                    child: CircularProgressIndicator(strokeWidth: 1.8, color: scheme.primary),
-                  ),
-                ],
-                const Spacer(),
-                IconButton(
-                  key: const ValueKey('quota-island-refresh'),
-                  tooltip: l10n.activityQuotaRefresh,
-                  visualDensity: VisualDensity.compact,
-                  onPressed: quota.loading ? null : onRefresh,
-                  icon: Icon(AppIcons.refresh, size: 17, color: dsh.textTertiary),
-                ),
-                IconButton(
-                  key: const ValueKey('quota-island-close'),
-                  tooltip: l10n.commonClose,
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onClose,
-                  icon: Icon(AppIcons.close, size: 17, color: dsh.textTertiary),
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, thickness: 0.5, color: scheme.outlineVariant.withValues(alpha: 0.45)),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _DeepSeekCard(balance: balance),
-                  const SizedBox(height: 8),
-                  _CodexCard(codex: quota.codex),
-                  const SizedBox(height: 8),
-                  _AntigravityCard(antigravity: quota.antigravity, hostSupported: quota.hostSupportsAgentQuota),
-                  const SizedBox(height: 8),
-                  _KimiCard(kimi: quota.kimi, hostSupported: quota.hostSupportsAgentQuota),
-                ],
-              ),
-            ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.24 : 0.05),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Top drag-handle pill visual cue + header actions
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Center(
+                  child: Container(
+                    width: 34,
+                    height: 3.5,
+                    decoration: BoxDecoration(
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 6),
+                child: Row(
+                  children: [
+                    Text(
+                      l10n.quotaIslandTitle,
+                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    if (quota.loading) ...[
+                      const SizedBox(width: 8),
+                      SizedBox.square(
+                        dimension: 12,
+                        child: CircularProgressIndicator(strokeWidth: 1.8, color: scheme.primary),
+                      ),
+                    ],
+                    const Spacer(),
+                    IconButton(
+                      key: const ValueKey('quota-island-refresh'),
+                      tooltip: l10n.activityQuotaRefresh,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: quota.loading ? null : onRefresh,
+                      icon: Icon(AppIcons.refresh, size: 17, color: dsh.textTertiary),
+                    ),
+                    IconButton(
+                      key: const ValueKey('quota-island-close'),
+                      tooltip: l10n.commonClose,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: onClose,
+                      icon: Icon(AppIcons.close, size: 17, color: dsh.textTertiary),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 1, thickness: 0.5, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _DeepSeekCard(balance: balance),
+                      const SizedBox(height: 8),
+                      _CodexCard(codex: quota.codex),
+                      const SizedBox(height: 8),
+                      _AntigravityCard(antigravity: quota.antigravity, hostSupported: quota.hostSupportsAgentQuota),
+                      const SizedBox(height: 8),
+                      _KimiCard(kimi: quota.kimi, hostSupported: quota.hostSupportsAgentQuota),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -541,9 +559,14 @@ class _ProviderCardFrame extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: dark ? 0.36 : 0.48),
+        color: dark ? scheme.surfaceContainerHigh.withValues(alpha: 1.0) : const Color(0xFFFFFFFF),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.35), width: 0.6),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: 0.08)
+              : scheme.outlineVariant.withValues(alpha: 0.4),
+          width: 0.6,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
