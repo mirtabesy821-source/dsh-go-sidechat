@@ -62,11 +62,14 @@ PRUNE_DEV_METADATA="${PRUNE_DEV_METADATA:-1}"   # drop *.map / *.d.ts from node_
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"  # 2026-01-01T00:00:00Z, fixed tar mtimes
 
 UBUNTU_MIRROR="https://mirrors.tuna.tsinghua.edu.cn/ubuntu-cdimage/ubuntu-base/releases/24.04/release"
+UBUNTU_MIRROR_FALLBACK="https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release"
 NODE_MIRROR="https://npmmirror.com/mirrors/node"
 NPM_REGISTRY="https://registry.npmmirror.com"
 TERMUX_REPO="https://packages.termux.dev/apt/termux-main"
 UBUNTU_ARCHIVE_AMD64="https://mirrors.tuna.tsinghua.edu.cn/ubuntu"        # InRelease verified with gpgv
 UBUNTU_ARCHIVE_ARM64="https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports"
+UBUNTU_ARCHIVE_AMD64_FALLBACK="https://archive.ubuntu.com/ubuntu"
+UBUNTU_ARCHIVE_ARM64_FALLBACK="https://ports.ubuntu.com/ubuntu-ports"
 UBUNTU_DEB_FALLBACK="https://launchpad.net/ubuntu/+archive/primary/+files"
 PBS_OFFICIAL="https://github.com/astral-sh/python-build-standalone/releases/download"
 PBS_MIRROR="https://registry.npmmirror.com/-/binary/python-build-standalone"
@@ -106,7 +109,7 @@ case "$RUNTIME_INPUT_STORE_URL" in
   *) die "RUNTIME_INPUT_STORE_URL must be an HTTPS or absolute file:// URL" ;;
 esac
 
-# fetch URL DEST [expected-sha256] [fallback-url]: verified cache, origin, then retained bytes.
+# fetch URL DEST [expected-sha256] [fallback-url...]: verified cache, origin, fallbacks, then retained bytes.
 fetch() {
   local url="$1" dest="$2" want="${3:-}"
   mkdir -p "$(dirname "$dest")" || die "cannot create download directory for $dest"
@@ -118,7 +121,10 @@ fetch() {
   if [[ -n "$want" && -n "$RUNTIME_INPUT_STORE_URL" ]]; then
     retained="${RUNTIME_INPUT_STORE_URL%/}/sha256-$want"
   fi
-  for candidate in "$url" "${4:-}" "$retained"; do
+  local -a candidates=("$url")
+  if [[ $# -gt 3 ]]; then candidates+=("${@:4}"); fi
+  if [[ -n "$retained" ]]; then candidates+=("$retained"); fi
+  for candidate in "${candidates[@]}"; do
     [[ -n "$candidate" ]] || continue
     log "download $candidate"
     if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 -sS -o "$dest.part" "$candidate"; then
@@ -152,11 +158,11 @@ ubuntu_base() {  # $1 = ubuntu arch; echoes path
   local dir="$CACHE/ubuntu/$UBUNTU_VERSION"
   local pin; pin="$(pin_of "$name")"
   if [[ -z "$pin" ]]; then
-    fetch "$UBUNTU_MIRROR/SHA256SUMS" "$dir/SHA256SUMS"
+    fetch "$UBUNTU_MIRROR/SHA256SUMS" "$dir/SHA256SUMS" "" "$UBUNTU_MIRROR_FALLBACK/SHA256SUMS"
     pin="$(awk -v f="$name" '{n=$2; sub(/^\*/,"",n); if (n==f) print $1}' "$dir/SHA256SUMS")"
     [[ -n "$pin" ]] || { rm -f "$dir/SHA256SUMS"; die "$name not listed in SHA256SUMS (stale cache removed, rerun)"; }
   fi
-  fetch "$UBUNTU_MIRROR/$name" "$dir/$name" "$pin"
+  fetch "$UBUNTU_MIRROR/$name" "$dir/$name" "$pin" "$UBUNTU_MIRROR_FALLBACK/$name"
   printf '%s' "$dir/$name"
 }
 
@@ -199,8 +205,14 @@ termux_deb() {  # $1 = package, $2 = version, $3 = termux arch; echoes path
 # -> each .deb hash. The resolved set is pinned in runtime/locks/ubuntu-noble-<arch>.json
 # (re-resolve with UPDATE_DEB_LOCK=1).
 ubuntu_extra_debs() {  # $1 = ubuntu arch, $2 = verified base tarball; echoes deb paths, one per line
-  local arch="$1" base="$2" lock="$LOCKS/ubuntu-noble-$1.json" mirror
-  [[ "$arch" == amd64 ]] && mirror="$UBUNTU_ARCHIVE_AMD64" || mirror="$UBUNTU_ARCHIVE_ARM64"
+  local arch="$1" base="$2" lock="$LOCKS/ubuntu-noble-$1.json" mirror fallback
+  if [[ "$arch" == amd64 ]]; then
+    mirror="$UBUNTU_ARCHIVE_AMD64"
+    fallback="$UBUNTU_ARCHIVE_AMD64_FALLBACK"
+  else
+    mirror="$UBUNTU_ARCHIVE_ARM64"
+    fallback="$UBUNTU_ARCHIVE_ARM64_FALLBACK"
+  fi
   if [[ ! -f "$lock" || "${UPDATE_DEB_LOCK:-0}" == 1 ]] || \
      ! python3 -I -c 'import json,sys; sys.exit(json.load(open(sys.argv[1]))["want"] != sys.argv[2].split())' "$lock" "$UBUNTU_EXTRA"; then
     command -v gpgv >/dev/null || die "gpgv is required to resolve Ubuntu packages"
@@ -216,12 +228,13 @@ with tarfile.open(sys.argv[1], "r:gz") as t:
 PYEOF
     local -a idx=() ; local suite want
     for suite in noble noble-updates noble-security; do
-      fetch "$mirror/dists/$suite/InRelease" "$dir/$suite.InRelease"
+      fetch "$mirror/dists/$suite/InRelease" "$dir/$suite.InRelease" "" "$fallback/dists/$suite/InRelease"
       gpgv --keyring "$dir/archive-keyring.gpg" "$dir/$suite.InRelease" 2>/dev/null \
         || die "InRelease signature check failed for $suite"
       want="$(awk -v f="main/binary-$arch/Packages.xz" '/^SHA256:/{s=1;next} /^[A-Za-z]/{s=0} s && $3==f {print $1}' "$dir/$suite.InRelease")"
       [[ -n "$want" ]] || die "no Packages.xz hash for $suite/$arch"
-      fetch "$mirror/dists/$suite/main/binary-$arch/Packages.xz" "$dir/$suite.Packages.xz" "$want"
+      fetch "$mirror/dists/$suite/main/binary-$arch/Packages.xz" "$dir/$suite.Packages.xz" "$want" \
+        "$fallback/dists/$suite/main/binary-$arch/Packages.xz"
       idx+=(--packages "$dir/$suite.Packages.xz")
     done
     mkdir -p "$LOCKS"
@@ -234,7 +247,7 @@ PYEOF
   while read -r file sum; do
     name="$(basename "$file")"
     # Superseded versions can leave the mirror; keep the locked bytes and hash.
-    fetch "$mirror/$file" "$CACHE/ubuntu/debs/$name" "$sum" "$UBUNTU_DEB_FALLBACK/$name"
+    fetch "$mirror/$file" "$CACHE/ubuntu/debs/$name" "$sum" "$fallback/$file" "$UBUNTU_DEB_FALLBACK/$name"
     printf '%s\n' "$CACHE/ubuntu/debs/$name"
   done
 }
