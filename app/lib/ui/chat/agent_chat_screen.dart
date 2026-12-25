@@ -1092,7 +1092,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     // A phone on its side typing: the header and the bars step aside.
     final typing = ChatChrome.typingOf(context);
     final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
-    final headerHeight = ChatChrome.headerHeightOf(context, typing: typing, pureMode: pureMode);
+    final headerHeight = ChatChrome.headerHeightOf(context, typing: typing);
     final empty = view.items.isEmpty && view.pending == null;
     // A conversation whose log is on its way is not a new chat: the place
     // waits for it, as DSH's list does while a session loads.

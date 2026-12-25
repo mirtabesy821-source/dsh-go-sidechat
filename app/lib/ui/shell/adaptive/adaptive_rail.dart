@@ -10,6 +10,7 @@ import '../../../l10n/l10n.dart';
 import '../../../state/connection_state.dart' show hostNameProvider;
 import '../../../state/hosts_state.dart' show activeHostProvider;
 import '../../chat/chat_header.dart';
+import '../../chat/widgets/quota_island.dart' show QuotaRailRing;
 import '../../common/status_dot.dart';
 import '../../remote/host_status.dart';
 import '../../theme/app_icons.dart';
@@ -25,6 +26,7 @@ import 'adaptive_scaffold.dart' show AdaptiveChrome, RailCenterSlot;
 ///  (≡)  ( 修复登录重复提交 )
 ///  (⌕)
 ///
+///  (◔)  usage ring
 ///  (▢)
 ///  (◎)
 ///  (⚙)  ( 输入消息…        )
@@ -114,6 +116,8 @@ class AdaptiveRail extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const QuotaRailRing(),
+                  gap,
                   GlassIconButton(
                     key: const ValueKey('rail-host'),
                     icon: hostKindIcon(host.kind),

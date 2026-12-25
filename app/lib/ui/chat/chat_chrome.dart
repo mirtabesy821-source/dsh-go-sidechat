@@ -17,7 +17,8 @@ import '../../state/settings_state.dart';
 import '../common/progressive_blur.dart';
 import '../common/ui_trace.dart';
 import '../pets/pet_perch.dart';
-import '../shell/adaptive/adaptive_layout.dart' show WindowClass;
+import '../shell/adaptive/adaptive_layout.dart' show LeftPane, WindowClass;
+import '../shell/adaptive/adaptive_scaffold.dart' show AdaptiveChrome;
 import '../theme/theme.dart';
 import 'chat_header.dart';
 import 'widgets/quota_island.dart';
@@ -103,11 +104,11 @@ class ChatChrome extends StatelessWidget {
   /// status bar while the header is aside ([typing]). On desktop [ChatLayout]
   /// starts the body slot directly below the header bar so scrolled content
   /// never collides with the floating header pills.
-  static double headerHeightOf(BuildContext context, {required bool typing, bool pureMode = false}) {
-    if (typing) return MediaQuery.paddingOf(context).top + AppSpace.sm;
-    final quotaClearance = pureMode ? 0.0 : QuotaIsland.clearance;
-    return (isDesktop ? AppSpace.sm : ChatHeader.heightOf(context)) + quotaClearance;
-  }
+  static double headerHeightOf(BuildContext context, {required bool typing}) => typing
+      ? MediaQuery.paddingOf(context).top + AppSpace.sm
+      : isDesktop
+      ? AppSpace.sm
+      : ChatHeader.heightOf(context);
 
   @override
   Widget build(BuildContext context) {
@@ -205,10 +206,26 @@ class ChatChrome extends StatelessWidget {
       ],
     );
     if (aside) return layout;
+    final chrome = AdaptiveChrome.maybeOf(context);
+    final floatingQuota = chrome != null && chrome.layout.left != LeftPane.rail;
     return Stack(
       fit: StackFit.expand,
       children: [
         layout,
+        // Compact windows have no left rail; keep the ring at the lower-left
+        // above the composer there instead of hiding the dashboard away.
+        if (floatingQuota)
+          Positioned(
+            left: 12,
+            bottom: 0,
+            child: ValueListenableBuilder<double>(
+              valueListenable: edges.veilHeight,
+              builder: (context, solid, _) => Padding(
+                padding: EdgeInsets.only(bottom: solid + ChatLayout.overlap + 12),
+                child: const QuotaRailRing(),
+              ),
+            ),
+          ),
         const Positioned.fill(child: QuotaIsland()),
       ],
     );

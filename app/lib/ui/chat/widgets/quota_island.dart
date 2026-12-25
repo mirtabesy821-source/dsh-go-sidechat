@@ -1,6 +1,6 @@
-// Top-center Dynamic Island quota dashboard: collapses to a sleek obsidian
-// capsule displaying live remaining quotas (DeepSeek, Codex, Antigravity,
-// Kimi) and expands smoothly in place into a full four-provider card panel.
+// Quota dashboard: a theme-colored ring in the left rail shows the most
+// constrained remaining quota; tapping it opens the full four-provider panel
+// over the chat (DeepSeek, Codex, Antigravity, Kimi).
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -16,6 +16,7 @@ import '../../../state/balance_state.dart';
 import '../../../state/connection_state.dart' show activeConnectionProvider, HostConnection;
 import '../../../state/quota_dashboard_state.dart';
 import '../../../state/settings_state.dart';
+import '../../shell/page_frame.dart' show GlassIconButton;
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../balance_widgets.dart' show formatMoney, openTopUp;
@@ -55,34 +56,25 @@ String formatResetCountdown(L10n l10n, DateTime resetAt, {DateTime? now}) {
   return l10n.quotaResetIn(span);
 }
 
-Color _toneColor(BuildContext context, QuotaTone tone, {bool onDarkIsland = false}) {
+Color _toneColor(BuildContext context, QuotaTone tone) {
   final dsh = DshColors.of(context);
   return switch (tone) {
-    QuotaTone.danger => onDarkIsland ? const Color(0xFFFF6B6B) : dsh.danger,
-    QuotaTone.warning => onDarkIsland ? const Color(0xFFFFB74D) : dsh.warning,
-    QuotaTone.healthy => onDarkIsland ? const Color(0xFF4ADE80) : Theme.of(context).colorScheme.primary,
+    QuotaTone.danger => dsh.danger,
+    QuotaTone.warning => dsh.warning,
+    QuotaTone.healthy => Theme.of(context).colorScheme.primary,
   };
 }
 
-/// Top-center Dynamic Island overlay mounted on [ChatChrome].
-///
-/// Sits cleanly below [ChatHeader] so it never overlaps the title pill,
-/// model switcher, or action buttons in any layout. Hidden in Pure Mode so
-/// Pure Mode preserves its minimal 3-button chrome.
+/// The full quota panel, mounted over the chat and opened from the rail ring.
+/// Hidden in Pure Mode so Pure Mode preserves its minimal chrome.
 class QuotaIsland extends ConsumerStatefulWidget {
   const QuotaIsland({super.key});
-
-  /// Vertical headroom reserved below [ChatHeader] so the chat's top message
-  /// rests cleanly beneath the floating capsule when Pure Mode is off.
-  static const double clearance = 36.0;
 
   @override
   ConsumerState<QuotaIsland> createState() => _QuotaIslandState();
 }
 
 class _QuotaIslandState extends ConsumerState<QuotaIsland> {
-  bool _open = false;
-
   @override
   void initState() {
     super.initState();
@@ -97,7 +89,6 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (ref.read(settingsProvider).pureMode) return;
       unawaited(ref.read(quotaDashboardProvider.notifier).refresh());
     });
   }
@@ -112,20 +103,10 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
     });
   }
 
-  void _toggle() {
-    Feel.tick();
-    final next = !_open;
-    setState(() => _open = next);
-    if (next) {
-      unawaited(ref.read(quotaDashboardProvider.notifier).refresh());
-    }
-  }
-
   void _close() {
-    if (_open) {
-      Feel.tick();
-      setState(() => _open = false);
-    }
+    if (!ref.read(quotaPanelOpenProvider)) return;
+    Feel.tick();
+    ref.read(quotaPanelOpenProvider.notifier).close();
   }
 
   void _refresh() {
@@ -136,46 +117,19 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
   @override
   Widget build(BuildContext context) {
     final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
-    if (pureMode) return const SizedBox.shrink();
+    final open = ref.watch(quotaPanelOpenProvider);
+    if (pureMode || !open) return const SizedBox.shrink();
 
     final balance = ref.watch(balanceProvider);
     final quota = ref.watch(quotaDashboardProvider);
-    final activeKind = ref.watch(activeQuotaProviderKindProvider);
     final safeTop = MediaQuery.paddingOf(context).top;
     final barHeight = ChatHeader.barHeightOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 560;
-        final pillHeight = wide ? 30.0 : 26.0;
-        // Always sit cleanly below ChatHeader (never on the same row as the
-        // title pill, ModelChip, or action buttons), centered inside the chat
-        // column so neither sidebar nor detail panel ever causes collisions.
         final top = safeTop + barHeight + 2;
-
-        if (!_open) {
-          return Padding(
-            padding: EdgeInsets.fromLTRB(12, top, 12, 0),
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: _CollapsedIsland(
-                  balance: balance,
-                  quota: quota,
-                  activeKind: activeKind,
-                  wide: wide,
-                  height: pillHeight,
-                  onTap: _toggle,
-                ),
-              ),
-            ),
-          );
-        }
-
         final maxPanelW = math.min(420.0, math.max(260.0, constraints.maxWidth - 24));
-        final expandedTop = top;
-        final maxPanelH = math.min(580.0, math.max(240.0, constraints.maxHeight - expandedTop - 24));
+        final maxPanelH = math.min(580.0, math.max(240.0, constraints.maxHeight - top - 24));
 
         return Stack(
           children: [
@@ -188,7 +142,7 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
               ),
             ),
             Positioned(
-              top: expandedTop,
+              top: top,
               left: 0,
               right: 0,
               child: Align(
@@ -222,9 +176,8 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
 }
 
 class _IslandChip {
-  const _IslandChip(this.kind, this.label, this.tone);
+  const _IslandChip(this.label, this.tone);
 
-  final QuotaProviderKind kind;
   final String label;
   final QuotaTone tone;
 }
@@ -239,20 +192,20 @@ List<_IslandChip> _buildIslandChips(BalanceState balance, QuotaDashboardState qu
         : balance.isLow
         ? QuotaTone.warning
         : QuotaTone.healthy;
-    chips.add(_IslandChip(QuotaProviderKind.deepseek, 'DS ${_fmtMoneyShort(ds.symbol, ds.total)}', tone));
+    chips.add(_IslandChip('DS ${_fmtMoneyShort(ds.symbol, ds.total)}', tone));
   }
 
   if (quota.codex.status == HostQuotaStatus.ok) {
     final pct = quota.codex.lowestRemainingPercent;
     if (pct != null) {
-      chips.add(_IslandChip(QuotaProviderKind.codex, 'Codex ${_fmtPct(pct)}', quotaToneForRemaining(pct)));
+      chips.add(_IslandChip('Codex ${_fmtPct(pct)}', quotaToneForRemaining(pct)));
     }
   }
 
   if (quota.antigravity.status == HostQuotaStatus.ok) {
     final pct = quota.antigravity.lowestRemainingPercent;
     if (pct != null) {
-      chips.add(_IslandChip(QuotaProviderKind.antigravity, 'AGY ${_fmtPct(pct)}', quotaToneForRemaining(pct)));
+      chips.add(_IslandChip('AGY ${_fmtPct(pct)}', quotaToneForRemaining(pct)));
     }
   }
 
@@ -260,7 +213,7 @@ List<_IslandChip> _buildIslandChips(BalanceState balance, QuotaDashboardState qu
     if (quota.kimi.kind == KimiQuotaKind.membership) {
       final pct = quota.kimi.lowestRemainingPercent;
       if (pct != null) {
-        chips.add(_IslandChip(QuotaProviderKind.kimi, 'Kimi ${_fmtPct(pct)}', quotaToneForRemaining(pct)));
+        chips.add(_IslandChip('Kimi ${_fmtPct(pct)}', quotaToneForRemaining(pct)));
       }
     } else if (quota.kimi.kind == KimiQuotaKind.balance && quota.kimi.available != null) {
       final avail = quota.kimi.available!;
@@ -269,145 +222,134 @@ List<_IslandChip> _buildIslandChips(BalanceState balance, QuotaDashboardState qu
           : avail < 5
           ? QuotaTone.warning
           : QuotaTone.healthy;
-      chips.add(
-        _IslandChip(QuotaProviderKind.kimi, 'Kimi ${_fmtMoneyShort(quota.kimi.currencySymbol, avail)}', tone),
-      );
+      chips.add(_IslandChip('Kimi ${_fmtMoneyShort(quota.kimi.currencySymbol, avail)}', tone));
     }
   }
   return chips;
 }
 
-class _CollapsedIsland extends StatelessWidget {
-  const _CollapsedIsland({
-    required this.balance,
-    required this.quota,
-    required this.activeKind,
-    required this.wide,
-    required this.height,
-    required this.onTap,
-  });
-
-  final BalanceState balance;
-  final QuotaDashboardState quota;
-  final QuotaProviderKind activeKind;
-  final bool wide;
-  final double height;
-  final VoidCallback onTap;
+/// Theme-colored ring in the left rail: the lowest remaining percentage across
+/// quota providers, opening the full panel on tap.
+class QuotaRailRing extends ConsumerWidget {
+  const QuotaRailRing({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
+    if (pureMode) return const SizedBox.shrink();
+
+    final balance = ref.watch(balanceProvider);
+    final quota = ref.watch(quotaDashboardProvider);
+    final remaining = _lowestQuotaRemaining(quota);
+    final scheme = Theme.of(context).colorScheme;
+    final tone = remaining == null ? QuotaTone.healthy : quotaToneForRemaining(remaining);
+    final ringColor = remaining == null ? scheme.primary : _toneColor(context, tone);
+    final trackColor = scheme.outlineVariant.withValues(alpha: 0.35);
     final chips = _buildIslandChips(balance, quota);
+    final l10n = context.l10n;
+    final tooltip = chips.isEmpty
+        ? l10n.quotaIslandTitle
+        : '${l10n.quotaIslandTitle}\n${chips.map((chip) => chip.label).join('\n')}';
 
-    // Narrow screens show the active provider's metric (or first available);
-    // wide screens show all available live chips side by side.
-    final List<_IslandChip> shown;
-    if (chips.isEmpty) {
-      shown = const [];
-    } else if (wide) {
-      shown = chips;
-    } else {
-      final active = chips.where((c) => c.kind == activeKind).firstOrNull;
-      shown = [active ?? chips.first];
-    }
-
-    final bg = dark ? const Color(0xFF1B202C).withValues(alpha: 0.94) : const Color(0xFF151821).withValues(alpha: 0.88);
-    final rim = Colors.white.withValues(alpha: dark ? 0.16 : 0.12);
-    final fg = Colors.white.withValues(alpha: 0.94);
-    final sep = Colors.white.withValues(alpha: 0.32);
-
-    return Semantics(
-      button: true,
-      label: l10n.quotaIslandTitle,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: Tooltip(
-        message: l10n.quotaIslandTitle,
-        child: GestureDetector(
-          key: const ValueKey('quota-island-pill'),
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: AnimatedSize(
-            duration: AppMotion.of(context, AppMotion.standard),
-            curve: Curves.easeOutCubic,
-            child: Container(
-              height: height,
-              padding: EdgeInsets.symmetric(horizontal: wide ? 13 : 10),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(height / 2),
-                border: Border.all(color: rim, width: 0.6),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: dark ? 0.36 : 0.16),
-                    blurRadius: 14,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (shown.isEmpty) ...[
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: quota.loading ? const Color(0xFF60A5FA) : Colors.white.withValues(alpha: 0.55),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      l10n.quotaIslandPillLabel,
-                      style: AppType.tabular(
-                        TextStyle(
-                          fontSize: wide ? 12 : 11,
-                          fontWeight: FontWeight.w500,
-                          color: fg,
-                          height: 1.1,
-                        ),
-                      ),
-                    ),
-                  ] else
-                    for (var i = 0; i < shown.length; i++) ...[
-                      if (i > 0)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 7),
-                          child: Text('·', style: TextStyle(fontSize: 12, color: sep, height: 1)),
-                        ),
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: _toneColor(context, shown[i].tone, onDarkIsland: true),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        shown[i].label,
-                        style: AppType.tabular(
-                          TextStyle(
-                            fontSize: wide ? 12 : 11,
-                            fontWeight: FontWeight.w500,
-                            color: fg,
-                            height: 1.1,
-                          ),
-                        ),
-                      ),
-                    ],
-                  const SizedBox(width: 4),
-                  Icon(AppIcons.expand, size: wide ? 13 : 12, color: Colors.white.withValues(alpha: 0.58)),
-                ],
+    return GlassIconButton(
+      key: const ValueKey('quota-rail-ring'),
+      icon: AppIcons.chart,
+      tooltip: tooltip,
+      onPressed: () {
+        final open = ref.read(quotaPanelOpenProvider);
+        if (open) {
+          ref.read(quotaPanelOpenProvider.notifier).close();
+          return;
+        }
+        Feel.tick();
+        unawaited(ref.read(quotaDashboardProvider.notifier).refresh());
+        ref.read(quotaPanelOpenProvider.notifier).open();
+      },
+      glyph: SizedBox.square(
+        dimension: 34,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _QuotaRingPainter(
+                  fraction: remaining == null ? null : remaining / 100,
+                  color: ringColor,
+                  trackColor: trackColor,
+                ),
               ),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.all(7),
+              child: remaining != null
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _fmtPct(remaining),
+                        maxLines: 1,
+                        style: AppType.tabular(
+                          TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, height: 1, color: scheme.onSurface),
+                        ),
+                      ),
+                    )
+                  : Icon(AppIcons.chart, size: 14, color: scheme.onSurfaceVariant),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+double? _lowestQuotaRemaining(QuotaDashboardState quota) {
+  final candidates = <double>[];
+  if (quota.codex.status == HostQuotaStatus.ok) {
+    final pct = quota.codex.lowestRemainingPercent;
+    if (pct != null) candidates.add(pct);
+  }
+  if (quota.antigravity.status == HostQuotaStatus.ok) {
+    final pct = quota.antigravity.lowestRemainingPercent;
+    if (pct != null) candidates.add(pct);
+  }
+  if (quota.kimi.status == HostQuotaStatus.ok && quota.kimi.kind == KimiQuotaKind.membership) {
+    final pct = quota.kimi.lowestRemainingPercent;
+    if (pct != null) candidates.add(pct);
+  }
+  if (candidates.isEmpty) return null;
+  return candidates.reduce((a, b) => a < b ? a : b);
+}
+
+class _QuotaRingPainter extends CustomPainter {
+  const _QuotaRingPainter({required this.fraction, required this.color, required this.trackColor});
+
+  final double? fraction;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 3.0;
+    final center = size.center(Offset.zero);
+    final radius = (size.shortestSide - stroke) / 2;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(center, radius, paint..color = trackColor);
+    final value = fraction?.clamp(0.0, 1.0) ?? 0.0;
+    if (value <= 0) return;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      math.pi * 2 * value,
+      false,
+      paint..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _QuotaRingPainter oldDelegate) =>
+      oldDelegate.fraction != fraction || oldDelegate.color != color || oldDelegate.trackColor != trackColor;
 }
 
 class _ExpandedIsland extends StatelessWidget {

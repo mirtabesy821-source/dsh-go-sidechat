@@ -1,18 +1,15 @@
-// Verifies the top-center Dynamic Island quota dashboard:
+// Verifies the quota dashboard:
 // 1. Direct Kimi Code membership and Moonshot balance parsing.
 // 2. Unified QuotaDashboardController aggregation across DeepSeek, Codex,
 //    Antigravity, and Kimi.
-// 3. Top-center Dynamic Island pill rendering, in-place expansion with
-//    remaining-percent primary display, manual refresh, scrim dismiss, and
-//    Pure Mode hiding.
+// 3. The rail ring's lowest-remaining display, panel refresh, scrim dismiss,
+//    and Pure Mode hiding.
 
 import 'package:dsh_app/state/balance_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/quota_dashboard_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/chat/widgets/quota_island.dart';
-import 'package:dsh_app/ui/shell/adaptive/adaptive_layout.dart';
-import 'package:dsh_app/ui/shell/adaptive/adaptive_scaffold.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -97,8 +94,8 @@ void main() {
     expect(state.windows.first.windowSeconds, 18000);
   });
 
-  group('QuotaIsland widget', () {
-    testWidgets('shows top-center Dynamic Island with 4 providers, expands and refreshes', (tester) async {
+  group('Quota dashboard widgets', () {
+    testWidgets('rail ring shows the lowest quota and opens the four-provider panel', (tester) async {
       useWindow(tester, const Size(1024, 800));
       var hostCalls = 0;
 
@@ -160,7 +157,10 @@ void main() {
             body: Stack(
               fit: StackFit.expand,
               children: [
-                SizedBox.expand(),
+                Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Padding(padding: EdgeInsets.all(24), child: QuotaRailRing()),
+                ),
                 Positioned.fill(child: QuotaIsland()),
               ],
             ),
@@ -186,22 +186,12 @@ void main() {
       );
       await pumpFrames(tester, 6);
 
-      final pill = find.byKey(const ValueKey('quota-island-pill'));
-      expect(pill, findsOneWidget);
-      final pillRect = tester.getRect(pill);
-      // Centered horizontally on the 1024-wide chat column and positioned
-      // cleanly below ChatHeader (barHeight = 56) so it never overlaps
-      // the title pill, ModelChip, or action buttons.
-      expect(pillRect.center.dx, closeTo(512, 8));
-      expect(pillRect.top, greaterThanOrEqualTo(80));
-      expect(pillRect.top, lessThan(100));
-      expect(find.text('DS ¥42.8'), findsOneWidget);
-      expect(find.text('Codex 78%'), findsOneWidget);
-      expect(find.text('AGY 94%'), findsOneWidget);
-      expect(find.text('Kimi 72%'), findsOneWidget);
+      final ring = find.byKey(const ValueKey('quota-rail-ring'));
+      expect(ring, findsOneWidget);
+      expect(find.text('72%'), findsOneWidget);
+      expect(find.byKey(const ValueKey('quota-island-panel')), findsNothing);
 
-      // Tap island to expand in place.
-      await tester.tap(pill);
+      await tester.tap(ring);
       await pumpFrames(tester, 8);
 
       // Dismiss scrim must stay fully transparent (no full-screen dimming).
@@ -234,14 +224,14 @@ void main() {
       await pumpFrames(tester, 6);
       expect(hostCalls, greaterThan(callsBefore));
 
-      // Tapping close collapses back to the Dynamic Island pill.
+      // Closing the panel leaves the rail ring in place.
       await tester.tap(find.byKey(const ValueKey('quota-island-close')));
       await pumpFrames(tester, 6);
       expect(find.byKey(const ValueKey('quota-island-panel')), findsNothing);
-      expect(find.byKey(const ValueKey('quota-island-pill')), findsOneWidget);
+      expect(find.byKey(const ValueKey('quota-rail-ring')), findsOneWidget);
     });
 
-    testWidgets('hides Dynamic Island in Pure Mode', (tester) async {
+    testWidgets('hides the rail ring and panel in Pure Mode', (tester) async {
       useWindow(tester, const Size(1024, 800));
       await tester.pumpWidget(
         testApp(
@@ -249,53 +239,13 @@ void main() {
             body: Stack(
               fit: StackFit.expand,
               children: [
-                SizedBox.expand(),
+                Align(alignment: Alignment.bottomLeft, child: QuotaRailRing()),
                 Positioned.fill(child: QuotaIsland()),
               ],
             ),
           ),
           overrides: [
             settingsProvider.overrideWith(() => _FixedSettings(pureMode: true)),
-          ],
-        ),
-      );
-      await pumpFrames(tester, 4);
-      expect(find.byKey(const ValueKey('quota-island-pill')), findsNothing);
-    });
-
-    testWidgets('stays centered inside the chat column below ChatHeader when panels are open', (tester) async {
-      useWindow(tester, const Size(1200, 800));
-      const layout = AdaptiveLayout(
-        windowClass: WindowClass.expanded,
-        window: Size(1200, 800),
-        padding: EdgeInsets.zero,
-        left: LeftPane.rail,
-        panelWidth: 360,
-        panelAvailable: true,
-        panelShown: true,
-        sidebarFits: false,
-      );
-      await tester.pumpWidget(
-        testApp(
-          AdaptiveChrome(
-            layout: layout,
-            child: Scaffold(
-              body: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned(
-                    left: layout.chatRect.left,
-                    top: 0,
-                    bottom: 0,
-                    width: layout.chatRect.width,
-                    child: const QuotaIsland(),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          overrides: [
-            settingsProvider.overrideWith(() => _FixedSettings(pureMode: false)),
             activeConnectionProvider.overrideWithValue(AsyncData<HostConnection?>(fakeConnection)),
             balanceProvider.overrideWith(() => _FixedBalance(const BalanceState())),
             hostQuotaFetcherProvider.overrideWithValue((conn, {force = false}) async => null),
@@ -304,13 +254,8 @@ void main() {
         ),
       );
       await pumpFrames(tester, 6);
-      final pill = find.byKey(const ValueKey('quota-island-pill'));
-      expect(pill, findsOneWidget);
-      final rect = tester.getRect(pill);
-      expect(rect.center.dx, closeTo(layout.chatRect.center.dx, 8));
-      expect(rect.left, greaterThanOrEqualTo(layout.chatRect.left));
-      expect(rect.right, lessThanOrEqualTo(layout.chatRect.right));
-      expect(rect.top, greaterThanOrEqualTo(56));
+      expect(find.byKey(const ValueKey('quota-rail-ring')), findsNothing);
+      expect(find.byKey(const ValueKey('quota-island-panel')), findsNothing);
     });
   });
 }

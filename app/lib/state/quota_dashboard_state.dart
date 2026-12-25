@@ -1,5 +1,5 @@
-// Unified quota & remaining-usage state for the top-center Dynamic Island
-// dashboard across DeepSeek, Codex, Antigravity, and Kimi.
+// Unified quota & remaining-usage state for the left-rail ring and the
+// four-provider dashboard panel (DeepSeek, Codex, Antigravity, Kimi).
 
 import 'dart:async';
 import 'dart:convert';
@@ -9,7 +9,7 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'agent_backend_state.dart' show activeAgentBackendProvider, agentBackendsConnectionProvider, agentChatProvider;
+import 'agent_backend_state.dart' show agentBackendsConnectionProvider, agentChatProvider;
 import 'balance_state.dart';
 import 'connection_state.dart';
 import 'provider_keys.dart';
@@ -487,12 +487,15 @@ final quotaDashboardProvider = NotifierProvider<QuotaDashboardController, QuotaD
   QuotaDashboardController.new,
 );
 
-/// Which of the 4 providers is most relevant to highlight first in compact mode.
-enum QuotaProviderKind { deepseek, codex, antigravity, kimi }
+/// Whether the detailed quota panel is open. The rail ring toggles it and
+/// [QuotaIsland] renders the panel above the chat while it is true.
+class QuotaPanelOpenController extends Notifier<bool> {
+  @override
+  bool build() => false;
 
-final activeQuotaProviderKindProvider = Provider<QuotaProviderKind>((ref) {
-  final backend = ref.watch(activeAgentBackendProvider);
-  if (backend == 'acp:agy') return QuotaProviderKind.antigravity;
-  if (backend == 'codex') return QuotaProviderKind.codex;
-  return QuotaProviderKind.deepseek;
-});
+  void open() => state = true;
+
+  void close() => state = false;
+}
+
+final quotaPanelOpenProvider = NotifierProvider<QuotaPanelOpenController, bool>(QuotaPanelOpenController.new);
