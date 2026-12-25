@@ -113,7 +113,7 @@ class ChatChrome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chrome = AdaptiveChrome.maybeOf(context);
-    final floatingQuota = !aside && chrome != null && chrome.layout.left != LeftPane.rail;
+    final floatingQuota = !aside && chrome != null && chrome.layout.left == LeftPane.none;
     final layout = CustomMultiChildLayout(
       delegate: ChatLayout(edges.veilHeight, desktop: isDesktop && !aside),
       children: [

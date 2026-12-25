@@ -34,6 +34,17 @@ String _fmtMoneyShort(String symbol, double amount) {
   return '$symbol${amount.toStringAsFixed(1)}';
 }
 
+String _fmtMoneyCompact(String symbol, double amount) {
+  final abs = amount.abs();
+  if (abs >= 1000) {
+    final thousands = amount / 1000;
+    final digits = abs >= 10000 || (thousands - thousands.roundToDouble()).abs() < 0.05 ? 0 : 1;
+    return '$symbol${thousands.toStringAsFixed(digits)}k';
+  }
+  if (abs >= 100) return '$symbol${amount.toStringAsFixed(0)}';
+  return '$symbol${amount.toStringAsFixed(1)}';
+}
+
 String _fmtMoneyExact(String symbol, double amount) => '$symbol${amount.toStringAsFixed(2)}';
 
 /// Compact countdown to [resetAt], e.g. `4天9小时` / `3小时12分` / `25分钟`.
@@ -238,12 +249,12 @@ class QuotaRailRing extends ConsumerWidget {
     final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
     if (pureMode) return const SizedBox.shrink();
 
+    final target = ref.watch(quotaRingTargetProvider);
     final balance = ref.watch(balanceProvider);
     final quota = ref.watch(quotaDashboardProvider);
-    final remaining = _lowestQuotaRemaining(quota);
+    final metric = _ringMetricFor(target, balance, quota);
     final scheme = Theme.of(context).colorScheme;
-    final tone = remaining == null ? QuotaTone.healthy : quotaToneForRemaining(remaining);
-    final ringColor = remaining == null ? scheme.primary : _toneColor(context, tone);
+    final ringColor = metric.fraction == null ? scheme.primary : _toneColor(context, metric.tone);
     final trackColor = scheme.outlineVariant.withValues(alpha: 0.35);
     final chips = _buildIslandChips(balance, quota);
     final l10n = context.l10n;
@@ -273,19 +284,19 @@ class QuotaRailRing extends ConsumerWidget {
             Positioned.fill(
               child: CustomPaint(
                 painter: _QuotaRingPainter(
-                  fraction: remaining == null ? null : remaining / 100,
+                  fraction: metric.fraction,
                   color: ringColor,
                   trackColor: trackColor,
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(7),
-              child: remaining != null
+              padding: const EdgeInsets.all(5),
+              child: metric.text != null
                   ? FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        _fmtPct(remaining),
+                        metric.text!,
                         maxLines: 1,
                         style: AppType.tabular(
                           TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, height: 1, color: scheme.onSurface),
@@ -301,22 +312,59 @@ class QuotaRailRing extends ConsumerWidget {
   }
 }
 
-double? _lowestQuotaRemaining(QuotaDashboardState quota) {
-  final candidates = <double>[];
-  if (quota.codex.status == HostQuotaStatus.ok) {
-    final pct = quota.codex.lowestRemainingPercent;
-    if (pct != null) candidates.add(pct);
+class _QuotaRingMetric {
+  const _QuotaRingMetric({this.fraction, this.text, this.tone = QuotaTone.healthy});
+
+  final double? fraction;
+  final String? text;
+  final QuotaTone tone;
+}
+
+_QuotaRingMetric _ringMetricFor(QuotaRingTarget target, BalanceState balance, QuotaDashboardState quota) {
+  switch (target) {
+    case QuotaRingTarget.deepseek:
+      final ds = balance.balance;
+      if (ds == null) return const _QuotaRingMetric();
+      final tone = !ds.available
+          ? QuotaTone.danger
+          : balance.isLow
+          ? QuotaTone.warning
+          : QuotaTone.healthy;
+      return _QuotaRingMetric(fraction: 1, text: _fmtMoneyCompact(ds.symbol, ds.total), tone: tone);
+    case QuotaRingTarget.codex:
+      final pct = quota.codex.status == HostQuotaStatus.ok ? quota.codex.lowestRemainingPercent : null;
+      if (pct == null) return const _QuotaRingMetric();
+      return _QuotaRingMetric(fraction: pct / 100, text: _fmtPct(pct), tone: quotaToneForRemaining(pct));
+    case QuotaRingTarget.antigravity:
+      final pct = quota.antigravity.status == HostQuotaStatus.ok
+          ? quota.antigravity.lowestRemainingPercent
+          : null;
+      if (pct == null) return const _QuotaRingMetric();
+      return _QuotaRingMetric(fraction: pct / 100, text: _fmtPct(pct), tone: quotaToneForRemaining(pct));
+    case QuotaRingTarget.kimi:
+      if (quota.kimi.status != HostQuotaStatus.ok) return const _QuotaRingMetric();
+      if (quota.kimi.kind == KimiQuotaKind.membership) {
+        final pct = quota.kimi.lowestRemainingPercent;
+        if (pct == null) return const _QuotaRingMetric();
+        return _QuotaRingMetric(fraction: pct / 100, text: _fmtPct(pct), tone: quotaToneForRemaining(pct));
+      }
+      if (quota.kimi.kind == KimiQuotaKind.balance && quota.kimi.available != null) {
+        final available = quota.kimi.available!;
+        final tone = available <= 0
+            ? QuotaTone.danger
+            : available < 5
+            ? QuotaTone.warning
+            : QuotaTone.healthy;
+        return _QuotaRingMetric(
+          fraction: 1,
+          text: _fmtMoneyCompact(quota.kimi.currencySymbol, available),
+          tone: tone,
+        );
+      }
+      return const _QuotaRingMetric();
+    case QuotaRingTarget.none:
+      return const _QuotaRingMetric();
   }
-  if (quota.antigravity.status == HostQuotaStatus.ok) {
-    final pct = quota.antigravity.lowestRemainingPercent;
-    if (pct != null) candidates.add(pct);
-  }
-  if (quota.kimi.status == HostQuotaStatus.ok && quota.kimi.kind == KimiQuotaKind.membership) {
-    final pct = quota.kimi.lowestRemainingPercent;
-    if (pct != null) candidates.add(pct);
-  }
-  if (candidates.isEmpty) return null;
-  return candidates.reduce((a, b) => a < b ? a : b);
 }
 
 class _QuotaRingPainter extends CustomPainter {

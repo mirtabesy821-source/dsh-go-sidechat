@@ -35,6 +35,7 @@ import '../../state/read_list_identity.dart';
 import '../../state/workspaces_state.dart';
 import '../bots/bots_page.dart' show BotsPage, UnreadBadge;
 import '../chat/media/media_format.dart' show chatTitleShown;
+import '../chat/widgets/quota_island.dart' show QuotaRailRing;
 import '../companion/companion_drawer_row.dart';
 import '../companion/companion_page.dart';
 import '../common/app_sheet.dart';
@@ -317,6 +318,7 @@ class SessionsDrawer extends ConsumerWidget {
                       child: ExcludeSemantics(
                         excluding: selecting,
                         child: IdentityBar(
+                          showQuotaRing: drawerMotion == null,
                           onHost: () => showHostSheet(context, onManage: () => onOpen(DrawerDestination.remote)),
                           onLocalDetails: () => onOpen(DrawerDestination.engine),
                           onFeatures: () => onOpen(DrawerDestination.features),
@@ -1185,6 +1187,7 @@ class IdentityBar extends ConsumerWidget {
     required this.onSettings,
     this.onSettingsHold,
     this.onLocalDetails,
+    this.showQuotaRing = false,
   });
 
   final VoidCallback onHost;
@@ -1199,6 +1202,10 @@ class IdentityBar extends ConsumerWidget {
 
   /// ⚙ held down: straight to settings search.
   final VoidCallback? onSettingsHold;
+
+  /// The persistent left sidebar carries the quota ring; the pulled-over
+  /// drawer does not, so tapping it never opens a panel behind the drawer.
+  final bool showQuotaRing;
 
   /// The round keys, and the host pill's height beside them.
   static const keySize = 44.0;
@@ -1309,6 +1316,10 @@ class IdentityBar extends ConsumerWidget {
             ),
           ),
           const SizedBox(width: 8),
+          if (showQuotaRing) ...[
+            const QuotaRailRing(),
+            const SizedBox(width: 8),
+          ],
           _RoundButton(icon: AppIcons.allFeatures, tooltip: l10n.hubSettingsAllFeatures, onTap: onFeatures),
           const SizedBox(width: 8),
           _RoundButton(

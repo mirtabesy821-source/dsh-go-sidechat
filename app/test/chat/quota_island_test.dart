@@ -2,11 +2,13 @@
 // 1. Direct Kimi Code membership and Moonshot balance parsing.
 // 2. Unified QuotaDashboardController aggregation across DeepSeek, Codex,
 //    Antigravity, and Kimi.
-// 3. The rail ring's lowest-remaining display, panel refresh, scrim dismiss,
-//    and Pure Mode hiding.
+// 3. The rail ring following the active agent/model, panel refresh, scrim
+//    dismiss, and Pure Mode hiding.
 
+import 'package:dsh_app/state/agent_backend_state.dart';
 import 'package:dsh_app/state/balance_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/models_state.dart';
 import 'package:dsh_app/state/quota_dashboard_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/chat/widgets/quota_island.dart';
@@ -94,8 +96,21 @@ void main() {
     expect(state.windows.first.windowSeconds, 18000);
   });
 
+  test('quotaRingTargetFor follows the active agent and DSH model route', () {
+    expect(quotaRingTargetFor(backendId: 'codex'), QuotaRingTarget.codex);
+    expect(quotaRingTargetFor(backendId: 'acp:agy'), QuotaRingTarget.antigravity);
+    expect(
+      quotaRingTargetFor(backendId: 'acp:custom-632e6cf7', backendLabel: 'kimi'),
+      QuotaRingTarget.kimi,
+    );
+    expect(quotaRingTargetFor(backendId: 'claude'), QuotaRingTarget.none);
+    expect(quotaRingTargetFor(backendId: null, modelProvider: 'deepseek-account'), QuotaRingTarget.deepseek);
+    expect(quotaRingTargetFor(backendId: null, modelProvider: 'deepseek-official'), QuotaRingTarget.deepseek);
+    expect(quotaRingTargetFor(backendId: null, modelProvider: 'openai'), QuotaRingTarget.none);
+  });
+
   group('Quota dashboard widgets', () {
-    testWidgets('rail ring shows the lowest quota and opens the four-provider panel', (tester) async {
+    testWidgets('rail ring shows the DSH DeepSeek balance and opens the four-provider panel', (tester) async {
       useWindow(tester, const Size(1024, 800));
       var hostCalls = 0;
 
@@ -168,6 +183,7 @@ void main() {
           overrides: [
             settingsProvider.overrideWith(() => _FixedSettings(pureMode: false)),
             activeConnectionProvider.overrideWithValue(AsyncData<HostConnection?>(fakeConnection)),
+            currentModelCatalogProvider.overrideWithValue(testCatalog),
             balanceProvider.overrideWith(
               () => _FixedBalance(
                 const BalanceState(
@@ -188,7 +204,7 @@ void main() {
 
       final ring = find.byKey(const ValueKey('quota-rail-ring'));
       expect(ring, findsOneWidget);
-      expect(find.text('72%'), findsOneWidget);
+      expect(find.text('¥42.8'), findsOneWidget);
       expect(find.byKey(const ValueKey('quota-island-panel')), findsNothing);
 
       await tester.tap(ring);
@@ -229,6 +245,46 @@ void main() {
       await pumpFrames(tester, 6);
       expect(find.byKey(const ValueKey('quota-island-panel')), findsNothing);
       expect(find.byKey(const ValueKey('quota-rail-ring')), findsOneWidget);
+    });
+
+    testWidgets('rail ring follows the active external agent', (tester) async {
+      useWindow(tester, const Size(1024, 800));
+      await tester.pumpWidget(
+        testApp(
+          const Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Padding(padding: EdgeInsets.all(24), child: QuotaRailRing()),
+                ),
+                Positioned.fill(child: QuotaIsland()),
+              ],
+            ),
+          ),
+          overrides: [
+            settingsProvider.overrideWith(() => _FixedSettings(pureMode: false)),
+            activeConnectionProvider.overrideWithValue(AsyncData<HostConnection?>(fakeConnection)),
+            activeAgentBackendProvider.overrideWithValue('codex'),
+            balanceProvider.overrideWith(() => _FixedBalance(const BalanceState())),
+            hostQuotaFetcherProvider.overrideWithValue((conn, {force = false}) async => null),
+            codexQuotaFetcherProvider.overrideWithValue(
+              (conn) async => SubscriptionUsage(
+                status: SubscriptionUsageStatus.ok,
+                plan: 'Plus',
+                windows: const [
+                  SubscriptionUsageWindow(id: 'five_hour', usedPercent: 22, windowSeconds: 18000),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      await pumpFrames(tester, 6);
+      final ring = find.byKey(const ValueKey('quota-rail-ring'));
+      expect(ring, findsOneWidget);
+      expect(find.text('78%'), findsOneWidget);
     });
 
     testWidgets('hides the rail ring and panel in Pure Mode', (tester) async {

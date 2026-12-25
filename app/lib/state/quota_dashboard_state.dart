@@ -9,11 +9,15 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'agent_backend_state.dart' show agentBackendsConnectionProvider, agentChatProvider;
+import 'agent_backend_state.dart'
+    show activeAgentBackendProvider, agentBackendsConnectionProvider, agentBackendsProvider, agentChatProvider;
 import 'balance_state.dart';
+import 'chat_state.dart';
 import 'connection_state.dart';
+import 'models_state.dart';
 import 'provider_keys.dart';
 import 'providers_state.dart';
+import 'sessions_state.dart';
 
 /// Health band derived from remaining percentage (`0..100`).
 enum QuotaTone { healthy, warning, danger }
@@ -499,3 +503,44 @@ class QuotaPanelOpenController extends Notifier<bool> {
 }
 
 final quotaPanelOpenProvider = NotifierProvider<QuotaPanelOpenController, bool>(QuotaPanelOpenController.new);
+
+/// Which provider the compact quota ring represents for the active chat.
+enum QuotaRingTarget { deepseek, codex, antigravity, kimi, none }
+
+/// Maps the active agent backend (or DSH's model route) to a quota target.
+QuotaRingTarget quotaRingTargetFor({required String? backendId, String? backendLabel, String? modelProvider}) {
+  if (backendId == 'codex') return QuotaRingTarget.codex;
+  if (backendId == 'acp:agy') return QuotaRingTarget.antigravity;
+  if (backendId != null) {
+    final id = backendId.toLowerCase();
+    final label = (backendLabel ?? '').toLowerCase();
+    if (id.contains('kimi') || label.contains('kimi')) return QuotaRingTarget.kimi;
+    return QuotaRingTarget.none;
+  }
+  return (modelProvider ?? '').toLowerCase().startsWith('deepseek')
+      ? QuotaRingTarget.deepseek
+      : QuotaRingTarget.none;
+}
+
+final quotaRingTargetProvider = Provider<QuotaRingTarget>((ref) {
+  final backendId = ref.watch(activeAgentBackendProvider);
+  if (backendId != null) {
+    String? label;
+    if (backendId != 'codex' && backendId != 'acp:agy') {
+      final backends = ref.watch(agentBackendsProvider).value?.backends ?? const <AgentBackendInfo>[];
+      for (final backend in backends) {
+        if (backend.id == backendId) {
+          label = backend.label;
+          break;
+        }
+      }
+    }
+    return quotaRingTargetFor(backendId: backendId, backendLabel: label);
+  }
+  final sessionId = ref.watch(currentSessionProvider);
+  final catalogDefault = ref.watch(currentModelCatalogProvider)?.defaultSelection;
+  final selection = sessionId == null
+      ? (ref.watch(pendingModelProvider) ?? catalogDefault)
+      : (ref.watch(chatProvider(sessionId).select((s) => s.model)) ?? catalogDefault);
+  return quotaRingTargetFor(backendId: null, modelProvider: selection?.provider);
+});
