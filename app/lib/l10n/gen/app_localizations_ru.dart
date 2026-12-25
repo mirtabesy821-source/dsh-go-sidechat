@@ -43549,4 +43549,46 @@ class L10nRu extends L10n {
   }
 
 
+  @override
+  String get quotaIslandTitle => 'Квоты и остаток';
+
+  @override
+  String get quotaIslandPillLabel => 'Квоты';
+
+  @override
+  String quotaRemaining(String percent) => 'Осталось $percent';
+
+  @override
+  String quotaUsedShort(String percent) => 'Исп. $percent';
+
+  @override
+  String quotaResetIn(String time) => 'Сброс через $time';
+
+  @override
+  String get quotaWindowFiveHour => 'Окно 5 ч';
+
+  @override
+  String get quotaWindowWeekly => 'Недельный лимит';
+
+  @override
+  String get quotaWindowPool => 'Общий лимит';
+
+  @override
+  String get quotaNotConfigured => 'Не настроено';
+
+  @override
+  String get quotaNotSignedIn => 'Не выполнен вход';
+
+  @override
+  String get quotaNotInstalled => 'Не установлено на хосте';
+
+  @override
+  String get quotaHostUnsupported => 'Обновите мост на хосте';
+
+  @override
+  String get quotaUnavailable => 'Временно недоступно';
+
+  @override
+  String quotaKimiCashVoucher(String cash, String voucher) => 'Счёт $cash · Ваучер $voucher';
+
 }

@@ -42239,4 +42239,46 @@ class L10nEs extends L10n {
   }
 
 
+  @override
+  String get quotaIslandTitle => 'Uso y cuota';
+
+  @override
+  String get quotaIslandPillLabel => 'Cuota';
+
+  @override
+  String quotaRemaining(String percent) => '$percent restante';
+
+  @override
+  String quotaUsedShort(String percent) => '$percent usado';
+
+  @override
+  String quotaResetIn(String time) => 'Se reinicia en $time';
+
+  @override
+  String get quotaWindowFiveHour => 'Ventana de 5 h';
+
+  @override
+  String get quotaWindowWeekly => 'Límite semanal';
+
+  @override
+  String get quotaWindowPool => 'Límite del ciclo';
+
+  @override
+  String get quotaNotConfigured => 'No configurado';
+
+  @override
+  String get quotaNotSignedIn => 'Sin sesión';
+
+  @override
+  String get quotaNotInstalled => 'No instalado en el host';
+
+  @override
+  String get quotaHostUnsupported => 'Actualiza el puente del host';
+
+  @override
+  String get quotaUnavailable => 'No disponible por ahora';
+
+  @override
+  String quotaKimiCashVoucher(String cash, String voucher) => 'Efectivo $cash · Bono $voucher';
+
 }

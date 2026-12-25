@@ -24,6 +24,7 @@ import 'dart:typed_data';
 import 'carrier.dart';
 import 'connection.dart';
 import 'errors.dart';
+import 'host_quota.dart';
 import 'hive/feed.dart';
 import 'hive/node.dart';
 import 'json.dart';
@@ -1118,6 +1119,10 @@ class AgentChannel {
       asString(asMapOrEmpty(await request('task-output', {'key': key, 'taskId': taskId}))['text']);
 
   Future<JsonMap> account(String key) async => asMapOrEmpty(await request('account', {'key': key}));
+
+  /// Host-side remaining quota snapshot for Antigravity (`agy usage --json`) and Kimi.
+  Future<HostQuotaSnapshot> quota({bool force = false}) async =>
+      HostQuotaSnapshot.fromJson(await request('quota', {if (force) 'force': true}));
 
   Future<AgentInventory> inventory(String key) async =>
       AgentInventory.fromJson(await request('inventory', {'key': key}));

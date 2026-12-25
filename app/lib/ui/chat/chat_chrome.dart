@@ -20,6 +20,7 @@ import '../pets/pet_perch.dart';
 import '../shell/adaptive/adaptive_layout.dart' show WindowClass;
 import '../theme/theme.dart';
 import 'chat_header.dart';
+import 'widgets/quota_island.dart';
 
 /// Viewport size breakpoints for chat screens: isolates [ChatScreen] and
 /// [AgentChatScreen] from per-pixel [MediaQuery.sizeOf] rebuilds during desktop
@@ -110,7 +111,7 @@ class ChatChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomMultiChildLayout(
+    final layout = CustomMultiChildLayout(
       delegate: ChatLayout(edges.veilHeight, desktop: isDesktop && !aside),
       children: [
         LayoutId(id: _Slot.body, child: RepaintBoundary(child: body)),
@@ -201,6 +202,14 @@ class ChatChrome extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    );
+    if (aside) return layout;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        layout,
+        const Positioned.fill(child: QuotaIsland()),
       ],
     );
   }

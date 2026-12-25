@@ -39652,4 +39652,46 @@ class L10nZh extends L10n {
   }
 
 
+  @override
+  String get quotaIslandTitle => '用量看板';
+
+  @override
+  String get quotaIslandPillLabel => '用量';
+
+  @override
+  String quotaRemaining(String percent) => '剩余 $percent';
+
+  @override
+  String quotaUsedShort(String percent) => '已用 $percent';
+
+  @override
+  String quotaResetIn(String time) => '$time后重置';
+
+  @override
+  String get quotaWindowFiveHour => '5 小时窗口';
+
+  @override
+  String get quotaWindowWeekly => '7 天窗口';
+
+  @override
+  String get quotaWindowPool => '周期总额度';
+
+  @override
+  String get quotaNotConfigured => '未配置';
+
+  @override
+  String get quotaNotSignedIn => '未登录';
+
+  @override
+  String get quotaNotInstalled => '主机未安装';
+
+  @override
+  String get quotaHostUnsupported => '需要升级主机端桥接';
+
+  @override
+  String get quotaUnavailable => '暂时无法获取';
+
+  @override
+  String quotaKimiCashVoucher(String cash, String voucher) => '现金 $cash · 代金券 $voucher';
+
 }

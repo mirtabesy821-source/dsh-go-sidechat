@@ -21,6 +21,7 @@ import {
   removeApiKey, restorePiOAuth, storeFailed, writeJson,
 } from './api-keys.js';
 import { syncAcpChannelFiles } from './acp-env.js';
+import { kimiEndpointFor } from './quota.js';
 
 const ONE_ROUTE_NATIVE = ['claude', 'codex', 'acp:agy'];
 const ACP_BOUND_BUILTIN = ['acp:gemini', 'acp:opencode', 'acp:qwen'];
@@ -921,5 +922,38 @@ export class ModelChannels {
     else channel.dsh = route;
     this.#writeStore(store);
     return this.#answer(channel, targetIds);
+  }
+
+  /** Host-internal Kimi/Moonshot quota query targets (keys never leave the host). */
+  kimiQuotaTargets() {
+    const store = this.#readStore();
+    const out = [];
+    for (const ch of store.channels) {
+      const key = this.#key(ch);
+      if (typeof key !== 'string' || !key.trim()) continue;
+      const urls = Object.values(ch.endpoints ?? {}).filter(u => typeof u === 'string' && u.trim());
+      let matched = null;
+      for (const u of urls) {
+        matched = kimiEndpointFor(u, ch.piProvider ?? '');
+        if (matched) break;
+      }
+      if (!matched && (ch.piProvider || /kimi|moonshot/i.test(ch.name ?? ''))) {
+        matched = kimiEndpointFor('', ch.piProvider ?? '')
+          ?? (/coding|code/i.test(ch.name ?? '')
+            ? { kind: 'membership', url: 'https://api.kimi.com/coding/v1/usages' }
+            : { kind: 'balance', url: 'https://api.moonshot.cn/v1/users/me/balance', currency: 'CNY' });
+      }
+      if (matched) out.push({ ...matched, key: key.trim() });
+    }
+    return out;
+  }
+
+  /** Host-internal credential read helper for DSH settings routes. */
+  readCredential(ref) {
+    try {
+      return this.#tokens.read(ref);
+    } catch {
+      return undefined;
+    }
   }
 }

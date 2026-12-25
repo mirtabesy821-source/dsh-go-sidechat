@@ -39830,4 +39830,46 @@ class L10nKo extends L10n {
   }
 
 
+  @override
+  String get quotaIslandTitle => '사용량 대시보드';
+
+  @override
+  String get quotaIslandPillLabel => '잔량';
+
+  @override
+  String quotaRemaining(String percent) => '남음 $percent';
+
+  @override
+  String quotaUsedShort(String percent) => '사용 $percent';
+
+  @override
+  String quotaResetIn(String time) => '$time 후 초기화';
+
+  @override
+  String get quotaWindowFiveHour => '5시간 한도';
+
+  @override
+  String get quotaWindowWeekly => '주간 한도';
+
+  @override
+  String get quotaWindowPool => '주기 총 한도';
+
+  @override
+  String get quotaNotConfigured => '미설정';
+
+  @override
+  String get quotaNotSignedIn => '로그인 안 됨';
+
+  @override
+  String get quotaNotInstalled => '호스트에 미설치';
+
+  @override
+  String get quotaHostUnsupported => '호스트 브리지 업데이트 필요';
+
+  @override
+  String get quotaUnavailable => '일시적으로 조회할 수 없음';
+
+  @override
+  String quotaKimiCashVoucher(String cash, String voucher) => '현금 $cash · 바우처 $voucher';
+
 }

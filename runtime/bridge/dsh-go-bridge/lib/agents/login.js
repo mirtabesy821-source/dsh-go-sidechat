@@ -681,6 +681,12 @@ export class AgentLogin {
     return piProviders(await this.#piRun(entry, ['list']));
   }
 
+  /** Resolves `[file, ...args]` and env for a backend CLI (used by quota queries). */
+  resolveCli(backend) {
+    const options = this.#options(backend);
+    return { command: commandOf(backend, () => bundledClaude(this.#dataRoot), options), env: options.env ?? process.env };
+  }
+
   get busy() {
     return this.#checks.size > 0 || [...this.#jobs.values()].some(unfinished);
   }

@@ -72217,6 +72217,90 @@ abstract class L10n {
   String turnNavCount(int count);
 
 
+  /// No description provided for @quotaIslandTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'用量看板'**
+  String get quotaIslandTitle;
+
+  /// No description provided for @quotaIslandPillLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'用量'**
+  String get quotaIslandPillLabel;
+
+  /// No description provided for @quotaRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩余 {percent}'**
+  String quotaRemaining(String percent);
+
+  /// No description provided for @quotaUsedShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'已用 {percent}'**
+  String quotaUsedShort(String percent);
+
+  /// No description provided for @quotaResetIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time}后重置'**
+  String quotaResetIn(String time);
+
+  /// No description provided for @quotaWindowFiveHour.
+  ///
+  /// In zh, this message translates to:
+  /// **'5 小时窗口'**
+  String get quotaWindowFiveHour;
+
+  /// No description provided for @quotaWindowWeekly.
+  ///
+  /// In zh, this message translates to:
+  /// **'7 天窗口'**
+  String get quotaWindowWeekly;
+
+  /// No description provided for @quotaWindowPool.
+  ///
+  /// In zh, this message translates to:
+  /// **'周期总额度'**
+  String get quotaWindowPool;
+
+  /// No description provided for @quotaNotConfigured.
+  ///
+  /// In zh, this message translates to:
+  /// **'未配置'**
+  String get quotaNotConfigured;
+
+  /// No description provided for @quotaNotSignedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'未登录'**
+  String get quotaNotSignedIn;
+
+  /// No description provided for @quotaNotInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'主机未安装'**
+  String get quotaNotInstalled;
+
+  /// No description provided for @quotaHostUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要升级主机端桥接'**
+  String get quotaHostUnsupported;
+
+  /// No description provided for @quotaUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时无法获取'**
+  String get quotaUnavailable;
+
+  /// No description provided for @quotaKimiCashVoucher.
+  ///
+  /// In zh, this message translates to:
+  /// **'现金 {cash} · 代金券 {voucher}'**
+  String quotaKimiCashVoucher(String cash, String voucher);
+
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

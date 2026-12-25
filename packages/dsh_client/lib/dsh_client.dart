@@ -56,6 +56,7 @@ export 'src/goals_api.dart';
 export 'src/hive/feed.dart' show newHiveId;
 export 'src/hive/node.dart' show HiveNode;
 export 'src/hive/room.dart';
+export 'src/host_quota.dart';
 export 'src/messages_api.dart';
 export 'src/mcp_servers_api.dart';
 export 'src/models.dart';

@@ -38,6 +38,7 @@ import { WslScanner, indexWslMatches } from './wsl-scan.js';
 import { installationOf, installAgent } from './agent-install.js';
 import { CustomAcpAgents, customAgentRow } from './custom-acp.js';
 import { cleanAgentDiagnostic } from './diagnostics.js';
+import { createHostQuotaReader } from './quota.js';
 import { activeApiKey, agyApiKeyEnv, API_KEY_BACKENDS, listApiKeys, removeApiKey, saveApiKey, useApiKey } from './api-keys.js';
 import { attachCustomAcpEnv, attachPresetAcpChannel, channelHomeSlug, cleanChannelHome, resolveAcpChannelEnv, resolveQwenArgs } from './acp-env.js';
 import { detectOAuth, nativeProtocolOf } from './oauth-detect.js';
@@ -1958,6 +1959,23 @@ export class AgentHub {
       this.#agyOauthStatus = result.auth;
     }
     return result;
+  }
+
+  #quotaReader;
+
+  /** Host-side remaining quota snapshot for Antigravity and Kimi (credentials stay on host). */
+  async quota({ force = false } = {}) {
+    if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
+    if (!this.#cliEnv.lastResolvedAt && (process.env[pathKeyOf(process.env)] ?? '') !== '') {
+      await this.#cliEnv.resolve().catch(() => {});
+    }
+    const module = await this.#loadVendor().catch(() => null);
+    this.#quotaReader ??= createHostQuotaReader({
+      resolveAgy: () => this.#login.resolveCli('acp:agy'),
+      channelKimiTargets: () => (module ? this.#getChannels(module).kimiQuotaTargets() : []),
+      readToken: ref => (module ? this.#getChannels(module).readCredential(ref) : undefined),
+    });
+    return this.#quotaReader({ force: force === true });
   }
 
   async close(key, { park = false } = {}) {

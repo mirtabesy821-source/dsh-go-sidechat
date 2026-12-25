@@ -34,5 +34,19 @@
   "agentSessionRestoreAll": "Восстановить все",
   "agentSessionArchivedEmpty": "Нет архивных диалогов",
   "turnNavTitle": "Навигатор по диалогу",
-  "turnNavCount": "{count} раунд."
+  "turnNavCount": "{count} раунд.",
+  "quotaIslandTitle": "Квоты и остаток",
+  "quotaIslandPillLabel": "Квоты",
+  "quotaRemaining": "Осталось {percent}",
+  "quotaUsedShort": "Исп. {percent}",
+  "quotaResetIn": "Сброс через {time}",
+  "quotaWindowFiveHour": "Окно 5 ч",
+  "quotaWindowWeekly": "Недельный лимит",
+  "quotaWindowPool": "Общий лимит",
+  "quotaNotConfigured": "Не настроено",
+  "quotaNotSignedIn": "Не выполнен вход",
+  "quotaNotInstalled": "Не установлено на хосте",
+  "quotaHostUnsupported": "Обновите мост на хосте",
+  "quotaUnavailable": "Временно недоступно",
+  "quotaKimiCashVoucher": "Счёт {cash} · Ваучер {voucher}"
 }

@@ -576,6 +576,9 @@ export function createAgentCommands(hub, {
     async account(message) {
       return hub.account(str(message.key, 1024) ?? '');
     },
+    async quota(message) {
+      return hub.quota({ force: message.force === true });
+    },
     async commands(message) {
       return { commands: await hub.commands(str(message.key, 1024) ?? '') };
     },

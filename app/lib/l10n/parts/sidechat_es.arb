@@ -34,5 +34,19 @@
   "agentSessionRestoreAll": "Restaurar todo",
   "agentSessionArchivedEmpty": "No hay conversaciones archivadas",
   "turnNavTitle": "Navegador de conversación",
-  "turnNavCount": "{count} turnos"
+  "turnNavCount": "{count} turnos",
+  "quotaIslandTitle": "Uso y cuota",
+  "quotaIslandPillLabel": "Cuota",
+  "quotaRemaining": "{percent} restante",
+  "quotaUsedShort": "{percent} usado",
+  "quotaResetIn": "Se reinicia en {time}",
+  "quotaWindowFiveHour": "Ventana de 5 h",
+  "quotaWindowWeekly": "Límite semanal",
+  "quotaWindowPool": "Límite del ciclo",
+  "quotaNotConfigured": "No configurado",
+  "quotaNotSignedIn": "Sin sesión",
+  "quotaNotInstalled": "No instalado en el host",
+  "quotaHostUnsupported": "Actualiza el puente del host",
+  "quotaUnavailable": "No disponible por ahora",
+  "quotaKimiCashVoucher": "Efectivo {cash} · Bono {voucher}"
 }

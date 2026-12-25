@@ -39769,4 +39769,46 @@ class L10nJa extends L10n {
   }
 
 
+  @override
+  String get quotaIslandTitle => '使用量ダッシュボード';
+
+  @override
+  String get quotaIslandPillLabel => '残量';
+
+  @override
+  String quotaRemaining(String percent) => '残り $percent';
+
+  @override
+  String quotaUsedShort(String percent) => '使用 $percent';
+
+  @override
+  String quotaResetIn(String time) => '$time後にリセット';
+
+  @override
+  String get quotaWindowFiveHour => '5時間枠';
+
+  @override
+  String get quotaWindowWeekly => '週間枠';
+
+  @override
+  String get quotaWindowPool => '期間上限';
+
+  @override
+  String get quotaNotConfigured => '未設定';
+
+  @override
+  String get quotaNotSignedIn => '未ログイン';
+
+  @override
+  String get quotaNotInstalled => 'ホストに未インストール';
+
+  @override
+  String get quotaHostUnsupported => 'ホスト側ブリッジの更新が必要';
+
+  @override
+  String get quotaUnavailable => '一時的に取得できません';
+
+  @override
+  String quotaKimiCashVoucher(String cash, String voucher) => '現金 $cash · クーポン $voucher';
+
 }

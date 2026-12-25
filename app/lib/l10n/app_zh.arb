@@ -17674,6 +17674,51 @@
       }
     }
   },
+  "quotaIslandTitle": "用量看板",
+  "quotaIslandPillLabel": "用量",
+  "quotaRemaining": "剩余 {percent}",
+  "@quotaRemaining": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaUsedShort": "已用 {percent}",
+  "@quotaUsedShort": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaResetIn": "{time}后重置",
+  "@quotaResetIn": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "quotaWindowFiveHour": "5 小时窗口",
+  "quotaWindowWeekly": "7 天窗口",
+  "quotaWindowPool": "周期总额度",
+  "quotaNotConfigured": "未配置",
+  "quotaNotSignedIn": "未登录",
+  "quotaNotInstalled": "主机未安装",
+  "quotaHostUnsupported": "需要升级主机端桥接",
+  "quotaUnavailable": "暂时无法获取",
+  "quotaKimiCashVoucher": "现金 {cash} · 代金券 {voucher}",
+  "@quotaKimiCashVoucher": {
+    "placeholders": {
+      "cash": {
+        "type": "String"
+      },
+      "voucher": {
+        "type": "String"
+      }
+    }
+  },
   "skydiveTitle": "Skydive",
   "skydiveSignIn": "登录 ChatGPT",
   "skydiveLoginHint": "需要支持 Skydive 的订阅，登录凭据加密保存在本机",
