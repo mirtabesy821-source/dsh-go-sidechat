@@ -11,6 +11,8 @@ import 'package:dsh_app/state/connection_state.dart';
 import 'package:dsh_app/state/quota_dashboard_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_app/ui/chat/widgets/quota_island.dart';
+import 'package:dsh_app/ui/shell/adaptive/adaptive_layout.dart';
+import 'package:dsh_app/ui/shell/adaptive/adaptive_scaffold.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,6 +71,30 @@ void main() {
       expect(parsed.currencySymbol, '¥');
       expect(parsed.available, closeTo(49.58, 0.001));
     });
+  });
+
+  test('codexStateFromHostCli maps remaining windows and plan', () {
+    final state = codexStateFromHostCli(
+      const HostCodexQuota(
+        status: HostQuotaStatus.ok,
+        plan: 'plus',
+        windows: [
+          HostQuotaWindow(
+            id: 'five_hour',
+            remainingPercent: 78,
+            usedPercent: 22,
+            windowSeconds: 18000,
+          ),
+          HostQuotaWindow(id: 'seven_day', remainingPercent: 90, usedPercent: 10, windowSeconds: 604800),
+        ],
+      ),
+    );
+    expect(state.status, HostQuotaStatus.ok);
+    expect(state.plan, 'plus');
+    expect(state.source, CodexQuotaSource.cli);
+    expect(state.windows.length, 2);
+    expect(state.windows.first.remainingPercent, 78);
+    expect(state.windows.first.windowSeconds, 18000);
   });
 
   group('QuotaIsland widget', () {
@@ -221,6 +247,52 @@ void main() {
       );
       await pumpFrames(tester, 4);
       expect(find.byKey(const ValueKey('quota-island-pill')), findsNothing);
+    });
+
+    testWidgets('centers the capsule on the window when the chat column is offset', (tester) async {
+      useWindow(tester, const Size(1200, 800));
+      const layout = AdaptiveLayout(
+        windowClass: WindowClass.expanded,
+        window: Size(1200, 800),
+        padding: EdgeInsets.zero,
+        left: LeftPane.rail,
+        panelWidth: 360,
+        panelAvailable: true,
+        panelShown: true,
+        sidebarFits: false,
+      );
+      await tester.pumpWidget(
+        testApp(
+          AdaptiveChrome(
+            layout: layout,
+            child: Scaffold(
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned(
+                    left: layout.chatRect.left,
+                    top: 0,
+                    bottom: 0,
+                    width: layout.chatRect.width,
+                    child: const QuotaIsland(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          overrides: [
+            settingsProvider.overrideWith(() => _FixedSettings(pureMode: false)),
+            activeConnectionProvider.overrideWithValue(AsyncData<HostConnection?>(fakeConnection)),
+            balanceProvider.overrideWith(() => _FixedBalance(const BalanceState())),
+            hostQuotaFetcherProvider.overrideWithValue((conn, {force = false}) async => null),
+            codexQuotaFetcherProvider.overrideWithValue((conn) async => null),
+          ],
+        ),
+      );
+      await pumpFrames(tester, 6);
+      final pill = find.byKey(const ValueKey('quota-island-pill'));
+      expect(pill, findsOneWidget);
+      expect(tester.getRect(pill).center.dx, closeTo(600, 8));
     });
   });
 }

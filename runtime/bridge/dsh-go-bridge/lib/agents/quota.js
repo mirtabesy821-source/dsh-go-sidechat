@@ -5,13 +5,17 @@
 // Keys never leave the host; every failure degrades cleanly to a structured
 // status object so one unreachable provider never blocks the rest.
 import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const AGY_TIMEOUT_MS = 10_000;
 const HTTP_TIMEOUT_MS = 8_000;
 const CACHE_TTL_MS = 20_000;
+const KIMI_CODE_OAUTH_HOST = 'https://auth.kimi.com';
+const KIMI_CODE_OAUTH_CLIENT_ID = '17e5f671-d194-4dfb-9706-5516cb48c098';
+const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage';
+const CLI_REFRESH_SKEW_MS = 60_000;
 
 const MEMBERSHIP_LABELS = {
   LEVEL_GO: 'Go',
@@ -218,6 +222,164 @@ export function kimiEndpointFor(baseUrl, piProvider = '') {
   return null;
 }
 
+function jwtClaims(token) {
+  const part = typeof token === 'string' ? token.split('.')[1] : undefined;
+  if (!part) return undefined;
+  try {
+    return JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+function kimiCodeHome(env) {
+  return env.KIMI_CODE_HOME?.trim() || join(homedir(), '.kimi-code');
+}
+
+/** The Kimi Code CLI's own usage URL, from the managed provider's base_url. */
+function kimiCodeUsageUrl(home) {
+  try {
+    const text = readFileSync(join(home, 'config.toml'), 'utf8');
+    const section = /\[providers\."managed:kimi-code"\]([\s\S]*?)(?=\n\[|$)/.exec(text)?.[1] ?? '';
+    const base = /^\s*base_url\s*=\s*"([^"]+)"/m.exec(section)?.[1];
+    if (base) return `${base.replace(/\/+$/, '')}/usages`;
+  } catch {}
+  return 'https://api.kimi.com/coding/v1/usages';
+}
+
+async function refreshKimiCodeCredential({ file, record, env, fetchImpl, now }) {
+  if (typeof record.refresh_token !== 'string' || !record.refresh_token) return undefined;
+  const host = (env.KIMI_CODE_OAUTH_HOST?.trim() || env.KIMI_OAUTH_HOST?.trim() || KIMI_CODE_OAUTH_HOST)
+    .replace(/\/+$/, '');
+  let status;
+  let json;
+  try {
+    const response = await fetchImpl(`${host}/api/oauth/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+      body: new URLSearchParams({
+        client_id: KIMI_CODE_OAUTH_CLIENT_ID,
+        grant_type: 'refresh_token',
+        refresh_token: record.refresh_token,
+      }).toString(),
+    });
+    status = response.status;
+    const text = await response.text();
+    try { json = JSON.parse(text); } catch {}
+  } catch {
+    return undefined;
+  }
+  if (status !== 200 || !json || typeof json.access_token !== 'string' || !json.access_token) return undefined;
+  const expiresIn = Number(json.expires_in);
+  if (!Number.isFinite(expiresIn) || expiresIn <= 0) return undefined;
+  const next = {
+    ...record,
+    access_token: json.access_token,
+    refresh_token: typeof json.refresh_token === 'string' && json.refresh_token ? json.refresh_token : record.refresh_token,
+    expires_at: Math.floor(now() / 1000) + expiresIn,
+    scope: typeof json.scope === 'string' ? json.scope : record.scope,
+    token_type: typeof json.token_type === 'string' ? json.token_type : 'Bearer',
+    expires_in: expiresIn,
+  };
+  delete next.revoked_reason_code;
+  try {
+    const mode = statSync(file).mode & 0o777;
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    writeFileSync(tmp, JSON.stringify(next), { mode: mode || 0o600 });
+    renameSync(tmp, file);
+  } catch {
+    // A read-only home still leaves a usable token for this query.
+  }
+  return next;
+}
+
+/** Reads the Kimi Code CLI's OAuth grant, refreshing it shortly before expiry. */
+async function kimiCodeCliTarget({ env = process.env, fetchImpl = fetch, now = Date.now } = {}) {
+  const home = kimiCodeHome(env);
+  const file = join(home, 'credentials', 'kimi-code.json');
+  let record;
+  try {
+    record = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return undefined;
+  }
+  if (!record || typeof record !== 'object' || Array.isArray(record)
+      || typeof record.access_token !== 'string' || !record.access_token) return undefined;
+  const expiresAt = Number(record.expires_at);
+  if ((!Number.isFinite(expiresAt) || expiresAt * 1000 <= now() + CLI_REFRESH_SKEW_MS)
+      && typeof record.refresh_token === 'string' && record.refresh_token) {
+    const refreshed = await refreshKimiCodeCredential({ file, record, env, fetchImpl, now });
+    if (refreshed) record = refreshed;
+  }
+  const key = String(record.access_token).trim();
+  if (!key) return undefined;
+  return { kind: 'membership', url: kimiCodeUsageUrl(home), key };
+}
+
+/** Normalizes the ChatGPT usage payload used by the Codex CLI into quota windows. */
+export function parseCodexUsage(json) {
+  const limit = json?.rate_limit;
+  const windows = [];
+  const add = (fallbackId, window) => {
+    if (!window || typeof window !== 'object') return;
+    const used = Number(window.used_percent);
+    if (!Number.isFinite(used)) return;
+    const seconds = Number(window.limit_window_seconds);
+    const windowSeconds = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : undefined;
+    const resetRaw = Number(window.reset_at);
+    const resetAt = Number.isFinite(resetRaw) && resetRaw > 0 ? new Date(resetRaw * 1000).toISOString() : undefined;
+    const id = windowSeconds === 18000 ? 'five_hour' : windowSeconds === 604800 ? 'seven_day' : fallbackId;
+    windows.push({
+      id,
+      remainingPercent: clampPercent(100 - used),
+      usedPercent: clampPercent(used),
+      ...(windowSeconds ? { windowSeconds } : {}),
+      ...(resetAt ? { resetAt } : {}),
+    });
+  };
+  add('primary', limit?.primary_window);
+  add('secondary', limit?.secondary_window);
+  if (windows.length === 0) return { status: 'unavailable', reason: 'invalid_response' };
+  const plan = typeof json?.plan_type === 'string' && json.plan_type.trim() ? json.plan_type.trim() : undefined;
+  return { status: 'ok', ...(plan ? { plan } : {}), windows };
+}
+
+/** Queries the ChatGPT subscription quota with the Codex CLI's own grant. */
+async function queryCodexCli({ env = process.env, fetchImpl = fetch, now = Date.now } = {}) {
+  let auth;
+  try {
+    const home = env.CODEX_HOME?.trim() || join(homedir(), '.codex');
+    auth = JSON.parse(readFileSync(join(home, 'auth.json'), 'utf8'));
+  } catch {
+    return { status: 'not_signed_in' };
+  }
+  const tokens = auth?.tokens;
+  const token = tokens?.access_token;
+  if (typeof token !== 'string' || !token) return { status: 'not_signed_in' };
+  const claims = jwtClaims(token);
+  if (typeof claims?.exp === 'number' && claims.exp * 1000 <= now()) {
+    return { status: 'not_signed_in', reason: 'expired' };
+  }
+  const accountId = (typeof tokens.account_id === 'string' && tokens.account_id)
+    || claims?.['https://api.openai.com/auth']?.chatgpt_account_id;
+  if (typeof accountId !== 'string' || !accountId) return { status: 'unavailable', reason: 'invalid_response' };
+  let response;
+  try {
+    response = await fetchJson(CODEX_USAGE_URL, token, fetchImpl, {
+      'ChatGPT-Account-Id': accountId,
+      'User-Agent': 'codex_cli',
+    });
+  } catch {
+    return { status: 'unavailable', reason: 'network' };
+  }
+  if (response.status === 401 || response.status === 403) return { status: 'not_signed_in' };
+  if (response.status === 429) return { status: 'unavailable', reason: 'rate_limited' };
+  if (response.status < 200 || response.status >= 300 || !response.json) {
+    return { status: 'unavailable', reason: 'failed' };
+  }
+  return parseCodexUsage(response.json);
+}
+
 /** Reads DSH engine settings.json on the host to discover configured Kimi routes. */
 function readDshSettingsKimiTargets({ readToken, env = process.env } = {}) {
   const dshHome = env.DSH_HOME?.trim() || join(homedir(), '.dsh');
@@ -254,7 +416,7 @@ function defaultExecFile(file, args, options) {
   });
 }
 
-async function fetchJson(url, key, fetchImpl = fetch) {
+async function fetchJson(url, key, fetchImpl = fetch, extraHeaders = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS);
   try {
@@ -264,6 +426,7 @@ async function fetchJson(url, key, fetchImpl = fetch) {
         Authorization: `Bearer ${key}`,
         Accept: 'application/json',
         'User-Agent': 'dsh-go-sidechat',
+        ...extraHeaders,
       },
       signal: controller.signal,
     });
@@ -362,16 +525,22 @@ export function createHostQuotaReader({
           { kind: 'balance', url: 'https://api.moonshot.cn/v1/users/me/balance', currency: 'CNY', key: env.MOONSHOT_API_KEY.trim() },
         ] : []),
       ];
+      if (kimiTargets.length === 0) {
+        const cli = await kimiCodeCliTarget({ env, fetchImpl, now }).catch(() => undefined);
+        if (cli) kimiTargets.push(cli);
+      }
 
-      const [antigravity, kimi] = await Promise.all([
+      const [antigravity, kimi, codex] = await Promise.all([
         queryAntigravity({ resolveAgy, execFileImpl }),
         queryKimi({ targets: kimiTargets, fetchImpl }),
+        queryCodexCli({ env, fetchImpl, now }),
       ]);
 
       const value = {
         checkedAt: new Date(now()).toISOString(),
         antigravity,
         kimi,
+        codex,
       };
       cached = { at: now(), value };
       return value;

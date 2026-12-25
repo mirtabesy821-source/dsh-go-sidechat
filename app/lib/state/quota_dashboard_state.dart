@@ -50,7 +50,7 @@ class QuotaWindow {
   QuotaTone get tone => quotaToneForRemaining(remainingPercent);
 }
 
-enum CodexQuotaSource { subscription, liveAgent }
+enum CodexQuotaSource { subscription, liveAgent, cli }
 
 @immutable
 class CodexQuotaState {
@@ -327,6 +327,28 @@ CodexQuotaState codexStateFromLiveAgent(List<AgentRateWindow> limits) {
   );
 }
 
+/// Maps the host's Codex CLI quota into normalized remaining-percent windows.
+CodexQuotaState codexStateFromHostCli(HostCodexQuota quota) {
+  if (quota.status != HostQuotaStatus.ok || quota.windows.isEmpty) {
+    return CodexQuotaState(status: quota.status, plan: quota.plan, reason: quota.reason);
+  }
+  return CodexQuotaState(
+    status: HostQuotaStatus.ok,
+    plan: quota.plan,
+    source: CodexQuotaSource.cli,
+    windows: [
+      for (final w in quota.windows)
+        QuotaWindow(
+          id: w.id,
+          label: w.id,
+          remainingPercent: w.remainingPercent,
+          resetAt: w.resetAt,
+          windowSeconds: w.windowSeconds,
+        ),
+    ],
+  );
+}
+
 class QuotaDashboardController extends Notifier<QuotaDashboardState> {
   static const _throttle = Duration(minutes: 2);
   Future<void>? _inFlight;
@@ -410,6 +432,12 @@ class QuotaDashboardController extends Notifier<QuotaDashboardState> {
     var codex = codexStateFromSubscription(codexSub);
     if (codex.status != HostQuotaStatus.ok && liveLimits.isNotEmpty) {
       codex = codexStateFromLiveAgent(liveLimits);
+    }
+    // The Codex agent runs on the CLI's own login, so its quota is the one
+    // that describes the account actually used, when read successfully.
+    final cliCodex = hostSnap?.codex;
+    if (cliCodex != null && cliCodex.status == HostQuotaStatus.ok && cliCodex.windows.isNotEmpty) {
+      codex = codexStateFromHostCli(cliCodex);
     }
 
     state = state.copyWith(

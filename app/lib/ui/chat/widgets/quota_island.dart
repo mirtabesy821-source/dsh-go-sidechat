@@ -11,9 +11,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
+import '../../../state/agent_backends_scan_state.dart' show agentBackendsConnectionProvider;
 import '../../../state/balance_state.dart';
+import '../../../state/connection_state.dart' show activeConnectionProvider, HostConnection;
 import '../../../state/quota_dashboard_state.dart';
 import '../../../state/settings_state.dart';
+import '../../common/side_insets.dart' show sideInsetFor;
+import '../../shell/adaptive/adaptive_scaffold.dart' show AdaptiveChrome;
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../balance_widgets.dart' show formatMoney, openTopUp;
@@ -78,10 +82,29 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
   @override
   void initState() {
     super.initState();
+    ref.listenManual<DshClient?>(
+      activeConnectionProvider.select((value) => value.value?.client),
+      (previous, next) {
+        if (next != null && !identical(previous, next)) _refreshAfterReconnect();
+      },
+    );
+    ref.listenManual<HostConnection?>(agentBackendsConnectionProvider, (previous, next) {
+      if (next != null && !identical(previous, next)) _refreshAfterReconnect();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (ref.read(settingsProvider).pureMode) return;
       unawaited(ref.read(quotaDashboardProvider.notifier).refresh());
+    });
+  }
+
+  /// The engine (or its agent backends) came back: the controller cleared its
+  /// snapshot with the old connection, so fetch again instead of waiting for
+  /// a manual refresh.
+  void _refreshAfterReconnect() {
+    Future.microtask(() {
+      if (!mounted) return;
+      unawaited(ref.read(quotaDashboardProvider.notifier).refresh(force: true));
     });
   }
 
@@ -106,6 +129,17 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
     unawaited(ref.read(quotaDashboardProvider.notifier).refresh(force: true));
   }
 
+  /// The chat column is narrower than the window when the rail/sidebar/panel
+  /// are open. Center the capsule on the glass, not on that column.
+  double _screenCenterShift(BuildContext context, double chatWidth) {
+    final layout = AdaptiveChrome.maybeOf(context)?.layout;
+    if (layout == null || layout.window.width <= 0) return 0;
+    final chatLeft = layout.isExpanded
+        ? math.max(layout.leftExtent, layout.padding.left)
+        : sideInsetFor(layout.padding);
+    return layout.window.width / 2 - (chatLeft + chatWidth / 2);
+  }
+
   @override
   Widget build(BuildContext context) {
     final pureMode = ref.watch(settingsProvider.select((s) => s.pureMode));
@@ -120,6 +154,7 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 680;
+        final centerShift = _screenCenterShift(context, constraints.maxWidth);
         final pillHeight = wide ? 32.0 : 26.0;
         // Wide/tablet: dead center inside the header bar's empty middle span.
         // Narrow phone: tucked neatly right beneath the header pills so it
@@ -131,13 +166,16 @@ class _QuotaIslandState extends ConsumerState<QuotaIsland> {
             padding: EdgeInsets.only(top: top),
             child: Align(
               alignment: Alignment.topCenter,
-              child: _CollapsedIsland(
-                balance: balance,
-                quota: quota,
-                activeKind: activeKind,
-                wide: wide,
-                height: pillHeight,
-                onTap: _toggle,
+              child: Transform.translate(
+                offset: Offset(centerShift, 0),
+                child: _CollapsedIsland(
+                  balance: balance,
+                  quota: quota,
+                  activeKind: activeKind,
+                  wide: wide,
+                  height: pillHeight,
+                  onTap: _toggle,
+                ),
               ),
             ),
           );

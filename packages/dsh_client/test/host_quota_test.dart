@@ -39,6 +39,20 @@ void main() {
           {'id': 'pool', 'remainingPercent': 75.0, 'usedPercent': 25.0},
         ],
       },
+      'codex': {
+        'status': 'ok',
+        'plan': 'plus',
+        'windows': [
+          {
+            'id': 'five_hour',
+            'remainingPercent': 78.0,
+            'usedPercent': 22.0,
+            'windowSeconds': 18000,
+            'resetAt': '2026-12-25T06:00:00.000Z',
+          },
+          {'id': 'seven_day', 'remainingPercent': 90.0, 'usedPercent': 10.0, 'windowSeconds': 604800},
+        ],
+      },
     });
 
     expect(snap.antigravity.status, HostQuotaStatus.ok);
@@ -48,6 +62,11 @@ void main() {
     expect(snap.kimi.kind, KimiQuotaKind.membership);
     expect(snap.kimi.plan, 'Pro');
     expect(snap.kimi.lowestRemainingPercent, 75.0);
+    expect(snap.codex?.status, HostQuotaStatus.ok);
+    expect(snap.codex?.plan, 'plus');
+    expect(snap.codex?.windows.first.id, 'five_hour');
+    expect(snap.codex?.windows.first.remainingPercent, 78.0);
+    expect(snap.codex?.windows.first.windowSeconds, 18000);
 
     final bal = KimiQuota.fromJson({
       'status': 'ok',
@@ -61,5 +80,12 @@ void main() {
     expect(bal.kind, KimiQuotaKind.balance);
     expect(bal.currencySymbol, '¥');
     expect(bal.available, 49.58);
+
+    final oldHost = HostQuotaSnapshot.fromJson({
+      'checkedAt': '2026-12-25T01:00:00.000Z',
+      'antigravity': {'status': 'not_installed'},
+      'kimi': {'status': 'not_configured'},
+    });
+    expect(oldHost.codex, isNull);
   });
 }

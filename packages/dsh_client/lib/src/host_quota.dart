@@ -185,9 +185,65 @@ class KimiQuota {
   }
 }
 
+/// One window reported by a host-side CLI quota source.
+class HostQuotaWindow {
+  const HostQuotaWindow({
+    required this.id,
+    required this.remainingPercent,
+    required this.usedPercent,
+    this.windowSeconds,
+    this.resetAt,
+  });
+
+  factory HostQuotaWindow.fromJson(Object? raw) {
+    final json = asMapOrEmpty(raw);
+    final remaining = ((json['remainingPercent'] as num?)?.toDouble() ?? 0).clamp(0.0, 100.0);
+    final used = ((json['usedPercent'] as num?)?.toDouble() ?? (100.0 - remaining)).clamp(0.0, 100.0);
+    final resetStr = asString(json['resetAt']);
+    return HostQuotaWindow(
+      id: asString(json['id']) ?? '',
+      remainingPercent: remaining,
+      usedPercent: used,
+      windowSeconds: asInt(json['windowSeconds']),
+      resetAt: resetStr == null ? null : DateTime.tryParse(resetStr),
+    );
+  }
+
+  final String id;
+  final double remainingPercent;
+  final double usedPercent;
+  final int? windowSeconds;
+  final DateTime? resetAt;
+}
+
+/// Codex ChatGPT subscription quota read from the Codex CLI's own login.
+class HostCodexQuota {
+  const HostCodexQuota({required this.status, this.plan, this.windows = const [], this.reason});
+
+  factory HostCodexQuota.fromJson(Object? raw) {
+    final json = asMapOrEmpty(raw);
+    return HostCodexQuota(
+      status: _parseQuotaStatus(asString(json['status'])),
+      plan: asString(json['plan']),
+      windows: asListOrEmpty(json['windows']).map(HostQuotaWindow.fromJson).toList(growable: false),
+      reason: asString(json['reason']),
+    );
+  }
+
+  final HostQuotaStatus status;
+  final String? plan;
+  final List<HostQuotaWindow> windows;
+  final String? reason;
+}
+
 /// Host-side quota snapshot returned by the agent channel's `quota` op.
 class HostQuotaSnapshot {
-  const HostQuotaSnapshot({required this.checkedAt, required this.antigravity, required this.kimi});
+  const HostQuotaSnapshot({
+    required this.checkedAt,
+    required this.antigravity,
+    required this.kimi,
+    this.codex,
+  });
 
   factory HostQuotaSnapshot.fromJson(Object? raw) {
     final json = asMapOrEmpty(raw);
@@ -196,10 +252,14 @@ class HostQuotaSnapshot {
       checkedAt: (checkedStr == null ? null : DateTime.tryParse(checkedStr)) ?? DateTime.now(),
       antigravity: AntigravityQuota.fromJson(json['antigravity']),
       kimi: KimiQuota.fromJson(json['kimi']),
+      codex: json['codex'] == null ? null : HostCodexQuota.fromJson(json['codex']),
     );
   }
 
   final DateTime checkedAt;
   final AntigravityQuota antigravity;
   final KimiQuota kimi;
+
+  /// Null on hosts that predate the Codex CLI quota source.
+  final HostCodexQuota? codex;
 }
