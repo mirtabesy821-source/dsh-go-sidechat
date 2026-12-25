@@ -4,19 +4,23 @@
 // 2. Left-edge TurnNavigator rail, popover, and jump-to-turn on ChatRowList.
 // 3. External agent local pin / archive / restore persistence.
 
+import 'package:dsh_app/state/adaptive_layout_state.dart';
 import 'package:dsh_app/state/agent_backend_state.dart';
 import 'package:dsh_app/state/agent_session_prefs.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/ui/chat/chat_list.dart' show ChatRowList;
 import 'package:dsh_app/ui/chat/chat_rows.dart';
+import 'package:dsh_app/ui/chat/chat_screen.dart';
 import 'package:dsh_app/ui/chat/widgets/turn_process.dart';
 import 'package:dsh_app/ui/fx/orbs/thinking_orb.dart';
+import 'package:dsh_app/ui/shell/home_shell.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../shell/adaptive/support.dart' show freezeClocks, homeOverrides, thawClocks, useWindow;
 import 'support/harness.dart';
 import 'support/sample_chat.dart';
 
@@ -238,6 +242,37 @@ void main() {
 
       expect(find.byKey(const ValueKey('turn-nav-panel')), findsNothing);
       expect(find.text('第 1 个问题：热力学公式怎么推导'), findsOneWidget);
+    });
+
+    testWidgets('docks flush on far-left AdaptiveRail edge on tablet when Pure Mode is off', (tester) async {
+      freezeClocks();
+      addTearDown(thawClocks);
+      useWindow(tester, const Size(1024, 800));
+      mockClipboard(tester);
+
+      await tester.pumpWidget(
+        testApp(
+          HomeShell(chatBuilder: (openDrawer) => ChatScreen(onOpenDrawer: openDrawer, backdrop: false)),
+          overrides: homeOverrides(
+            session: 's1',
+            prefs: const LayoutPrefs(loaded: true, sidebarOpen: false, panelOpen: false),
+          ),
+        ),
+      );
+      await pumpFrames(tester, 8);
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(find.byKey(const ValueKey('rail-menu')), findsOneWidget);
+      final navRail = find.byKey(const ValueKey('turn-nav-rail'));
+      expect(navRail, findsOneWidget);
+      final rect = tester.getRect(navRail);
+      // Docked inside AdaptiveRail on the far-left edge (same column as rail-menu, not offset past 68dp).
+      expect(rect.left, lessThan(24));
+      expect(rect.right, lessThan(68));
+
+      await tester.tap(navRail);
+      await pumpFrames(tester, 6);
+      expect(find.byKey(const ValueKey('turn-nav-panel')), findsOneWidget);
     });
   });
 

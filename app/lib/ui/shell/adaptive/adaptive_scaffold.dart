@@ -14,15 +14,64 @@ import '../../theme/backdrop_frame.dart';
 import '../../theme/theme.dart';
 import 'adaptive_layout.dart';
 
+/// A widget docked into the empty vertical middle of [AdaptiveRail] (used by
+/// [TurnNavigator] so the conversation outline rail stays flush on the far-left
+/// screen edge even when the tablet rail is visible).
+class RailCenterSlot {
+  const RailCenterSlot({required this.owner, required this.build});
+
+  final Object owner;
+  final WidgetBuilder build;
+}
+
+/// Safe [ValueNotifier] for [RailCenterSlot] that ignores late post-frame
+/// updates/clears after [AdaptiveScaffold] has disposed.
+class RailCenterController extends ValueNotifier<RailCenterSlot?> {
+  RailCenterController() : super(null);
+
+  bool _disposed = false;
+
+  void setSlot(RailCenterSlot slot) {
+    if (_disposed) return;
+    value = slot;
+  }
+
+  void clearOwner(Object owner) {
+    if (_disposed) return;
+    if (value?.owner == owner) value = null;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
 /// The resolved [AdaptiveLayout] for everything under the home frame.
 ///
 /// The chat header reads it to drop its ≡ key next to the rail, to name what
 /// ≡ does, and to show the corner key that brings a folded panel back; 对话详情
 /// reads it to choose page, sheet or panel.
 class AdaptiveChrome extends InheritedWidget {
-  const AdaptiveChrome({super.key, required this.layout, required super.child});
+  const AdaptiveChrome({
+    super.key,
+    required this.layout,
+    this.railCenter,
+    this.hasRail = false,
+    required super.child,
+  });
 
   final AdaptiveLayout layout;
+
+  /// Optional middle slot inside [AdaptiveRail] for far-left edge controls.
+  final RailCenterController? railCenter;
+
+  /// Whether [AdaptiveScaffold] was given a non-null rail widget.
+  final bool hasRail;
+
+  /// True when the far-left [AdaptiveRail] is currently on screen.
+  bool get showsRailCenterSlot => hasRail && railCenter != null && layout.left == LeftPane.rail;
 
   static AdaptiveChrome? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AdaptiveChrome>();
 
@@ -46,7 +95,8 @@ class AdaptiveChrome extends InheritedWidget {
   bool get showsPanelKey => layout.panelAvailable && !layout.panelShown;
 
   @override
-  bool updateShouldNotify(AdaptiveChrome oldWidget) => oldWidget.layout != layout;
+  bool updateShouldNotify(AdaptiveChrome oldWidget) =>
+      oldWidget.layout != layout || oldWidget.hasRail != hasRail || oldWidget.railCenter != railCenter;
 }
 
 /// Lays out the home screen by [layout]:
@@ -111,6 +161,9 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> with TickerProvider
   /// 0 = panel away, 1 = panel shown.
   late final AnimationController _panel = AnimationController(vsync: this);
 
+  /// Middle slot inside [AdaptiveRail] so [TurnNavigator] stays on the far-left edge.
+  final _railCenter = RailCenterController();
+
   AdaptiveLayout? _last;
 
   /// While the panel slides away it keeps its width and content.
@@ -130,6 +183,7 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> with TickerProvider
 
   @override
   void dispose() {
+    _railCenter.dispose();
     _side.dispose();
     _panel.dispose();
     super.dispose();
@@ -176,6 +230,8 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> with TickerProvider
     _sync(layout);
     return AdaptiveChrome(
       layout: layout,
+      railCenter: _railCenter,
+      hasRail: widget.rail != null,
       child: LayoutBuilder(
         builder: (context, constraints) => AnimatedBuilder(
           animation: Listenable.merge([_side, _panel]),

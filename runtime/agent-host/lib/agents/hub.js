@@ -1969,7 +1969,7 @@ export class AgentHub {
     if (!this.#cliEnv.lastResolvedAt && (process.env[pathKeyOf(process.env)] ?? '') !== '') {
       await this.#cliEnv.resolve().catch(() => {});
     }
-    const module = await this.#loadVendor().catch(() => null);
+    const module = await this.#load().catch(() => null);
     this.#quotaReader ??= createHostQuotaReader({
       resolveAgy: () => this.#login.resolveCli('acp:agy'),
       channelKimiTargets: () => (module ? this.#getChannels(module).kimiQuotaTargets() : []),

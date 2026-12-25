@@ -15,6 +15,7 @@ import '../../remote/host_status.dart';
 import '../../theme/app_icons.dart';
 import '../page_frame.dart' show GlassIconButton;
 import 'adaptive_layout.dart';
+import 'adaptive_scaffold.dart' show AdaptiveChrome, RailCenterSlot;
 
 /// The rail: ≡ (the whole list) and search on top, level with the chat
 /// header's keys; the host, 网页版 and 设置 at the bottom, level with the
@@ -62,6 +63,7 @@ class AdaptiveRail extends ConsumerWidget {
     final host = ref.watch(activeHostProvider);
     final name = ref.watch(hostNameProvider(host)) ?? (host.isLocal ? l10n.commonThisPhone : l10n.commonRemoteHost);
     final status = watchHostStatus(ref, host, showRelayPath: true);
+    final railCenter = AdaptiveChrome.maybeOf(context)?.railCenter;
     const gap = SizedBox(height: AdaptiveMetrics.gap);
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -96,6 +98,17 @@ class AdaptiveRail extends ConsumerWidget {
                 ],
               ),
             ),
+            if (railCenter != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 108, bottom: 160),
+                child: Align(
+                  alignment: Alignment.center,
+                  child: ValueListenableBuilder<RailCenterSlot?>(
+                    valueListenable: railCenter,
+                    builder: (context, slot, _) => slot == null ? const SizedBox.shrink() : slot.build(context),
+                  ),
+                ),
+              ),
             Align(
               alignment: Alignment.bottomCenter,
               child: Column(

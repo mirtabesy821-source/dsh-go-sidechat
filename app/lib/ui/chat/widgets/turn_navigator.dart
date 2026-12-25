@@ -6,10 +6,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, immutable;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/composer_quote.dart' show splitQuote;
+import '../../shell/adaptive/adaptive_scaffold.dart' show AdaptiveChrome, RailCenterController, RailCenterSlot;
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../chat_rows.dart';
@@ -103,6 +105,8 @@ class TurnNavigator extends StatefulWidget {
 
 class _TurnNavigatorState extends State<TurnNavigator> {
   bool _open = false;
+  RailCenterController? _dock;
+  String? _lastDockSig;
 
   void _toggle() {
     Feel.tick();
@@ -126,8 +130,84 @@ class _TurnNavigatorState extends State<TurnNavigator> {
   }
 
   @override
+  void dispose() {
+    final dock = _dock;
+    _dock = null;
+    if (dock != null) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => dock.clearOwner(this));
+    }
+    super.dispose();
+  }
+
+  void _syncRailDock(RailCenterController? nextDock, {required bool dockInRail}) {
+    final entries = widget.entries;
+    final previous = _dock;
+    if (previous != null && (!dockInRail || entries.isEmpty || previous != nextDock)) {
+      _lastDockSig = null;
+      SchedulerBinding.instance.addPostFrameCallback((_) => previous.clearOwner(this));
+    }
+    _dock = dockInRail && entries.isNotEmpty ? nextDock : null;
+    if (_dock == null) return;
+    final sig = '${entries.length}:${entries.first.rowKey}:${entries.last.rowKey}:$_open';
+    if (_lastDockSig == sig && _dock!.value?.owner == this) return;
+    _lastDockSig = sig;
+    final target = _dock!;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _dock != target) return;
+      target.setSlot(
+        RailCenterSlot(
+          owner: this,
+          build: (railContext) => _buildDockedPill(railContext),
+        ),
+      );
+    });
+  }
+
+  Widget _buildDockedPill(BuildContext railContext) {
+    if (!mounted || widget.entries.isEmpty) return const SizedBox.shrink();
+    final l10n = railContext.l10n;
+    final scheme = Theme.of(railContext).colorScheme;
+    return ValueListenableBuilder<String?>(
+      valueListenable: widget.activeRowKey,
+      builder: (context, activeKey, _) {
+        final entries = widget.entries;
+        if (entries.isEmpty) return const SizedBox.shrink();
+        final effectiveActive = activeKey ?? entries.last.rowKey;
+        return Semantics(
+          button: true,
+          label: l10n.turnNavTitle,
+          onTap: _toggle,
+          excludeSemantics: true,
+          child: Tooltip(
+            message: l10n.turnNavTitle,
+            child: GestureDetector(
+              key: const ValueKey('turn-nav-rail'),
+              behavior: HitTestBehavior.opaque,
+              onTap: _toggle,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+                child: _TickRail(
+                  entries: entries,
+                  activeRowKey: effectiveActive,
+                  wide: true,
+                  activeColor: scheme.primary,
+                  idleColor: scheme.onSurfaceVariant.withValues(alpha: 0.42),
+                  iconColor: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final entries = widget.entries;
+    final chrome = AdaptiveChrome.maybeOf(context);
+    final dockInRail = chrome != null && chrome.showsRailCenterSlot && MediaQuery.sizeOf(context).height >= 440;
+    _syncRailDock(chrome?.railCenter, dockInRail: dockInRail);
     if (entries.isEmpty) return const SizedBox.shrink();
 
     final l10n = context.l10n;
@@ -142,6 +222,9 @@ class _TurnNavigatorState extends State<TurnNavigator> {
       builder: (context, activeKey, _) {
         final effectiveActive = activeKey ?? entries.last.rowKey;
         if (!_open) {
+          // When AdaptiveRail is on screen, the pill docks directly into its
+          // empty vertical center so it stays flush on the far-left edge.
+          if (dockInRail) return const SizedBox.shrink();
           return LayoutBuilder(
             builder: (context, constraints) {
               final wide = constraints.maxWidth >= 600;
