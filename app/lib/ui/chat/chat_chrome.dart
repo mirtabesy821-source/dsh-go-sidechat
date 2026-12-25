@@ -112,6 +112,8 @@ class ChatChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final chrome = AdaptiveChrome.maybeOf(context);
+    final floatingQuota = !aside && chrome != null && chrome.layout.left != LeftPane.rail;
     final layout = CustomMultiChildLayout(
       delegate: ChatLayout(edges.veilHeight, desktop: isDesktop && !aside),
       children: [
@@ -203,29 +205,21 @@ class ChatChrome extends StatelessWidget {
             ),
           ),
         ),
+        // Compact windows have no left rail; keep the ring at the lower-left
+        // above the composer there instead of hiding the dashboard away.
+        LayoutId(
+          id: _Slot.quotaRing,
+          child: floatingQuota
+              ? const Padding(padding: EdgeInsets.only(left: 12), child: QuotaRailRing())
+              : const SizedBox.shrink(),
+        ),
       ],
     );
     if (aside) return layout;
-    final chrome = AdaptiveChrome.maybeOf(context);
-    final floatingQuota = chrome != null && chrome.layout.left != LeftPane.rail;
     return Stack(
       fit: StackFit.expand,
       children: [
         layout,
-        // Compact windows have no left rail; keep the ring at the lower-left
-        // above the composer there instead of hiding the dashboard away.
-        if (floatingQuota)
-          Positioned(
-            left: 12,
-            bottom: 0,
-            child: ValueListenableBuilder<double>(
-              valueListenable: edges.veilHeight,
-              builder: (context, solid, _) => Padding(
-                padding: EdgeInsets.only(bottom: solid + ChatLayout.overlap + 12),
-                child: const QuotaRailRing(),
-              ),
-            ),
-          ),
         const Positioned.fill(child: QuotaIsland()),
       ],
     );
@@ -462,7 +456,7 @@ class _HeaderAside extends StatelessWidget {
   }
 }
 
-enum _Slot { body, pluginOverlay, veilBlur, veil, header, palette, composer }
+enum _Slot { body, pluginOverlay, veilBlur, veil, header, palette, composer, quotaRing }
 
 /// 整页布局:先排输入条区域,挂在它上沿的东西(列表的下沿、底色遮罩、
 /// 斜杠面板)在同一次布局里跟上。
@@ -504,6 +498,8 @@ class ChatLayout extends MultiChildLayoutDelegate {
     final composer = layoutChild(_Slot.composer, along);
     final top = size.height - composer.height;
     positionChild(_Slot.composer, Offset(0, top));
+    final quotaRing = layoutChild(_Slot.quotaRing, BoxConstraints(maxWidth: width, maxHeight: size.height));
+    positionChild(_Slot.quotaRing, Offset(0, math.max(0.0, top - quotaRing.height - 12)));
     final bodyOverlap = math.min(overlap, composer.height);
     final solid = math.max(0.0, composer.height - bodyOverlap);
     veilHeight.value = solid;
