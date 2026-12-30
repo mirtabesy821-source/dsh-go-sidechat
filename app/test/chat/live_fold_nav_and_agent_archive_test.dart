@@ -309,9 +309,12 @@ void main() {
       // Opened at the bottom of a 12-turn list: off-screen turn 1 keeps normal
       // width while visible bottom turns expand horizontally with deeper color.
       final firstTick = find.byKey(const ValueKey('turn-nav-tick-0'));
+      final middleTick = find.byKey(const ValueKey('turn-nav-tick-5'));
       final lastTick = find.byKey(const ValueKey('turn-nav-tick-11'));
       expect(firstTick, findsOneWidget);
+      expect(middleTick, findsOneWidget);
       expect(lastTick, findsOneWidget);
+      final middleRectBefore = tester.getRect(middleTick);
       expect(tester.getSize(lastTick).width, greaterThan(tester.getSize(firstTick).width));
       final firstColorBottom = (tester.widget<Container>(firstTick).decoration! as BoxDecoration).color!;
       final lastColorBottom = (tester.widget<Container>(lastTick).decoration! as BoxDecoration).color!;
@@ -332,6 +335,10 @@ void main() {
       expect(find.text('第 1 个问题：热力学公式怎么推导'), findsOneWidget);
       // After jumping to turn 1, turn 1 is on screen (wider) and turn 12 is off-screen (idle width).
       expect(tester.getSize(firstTick).width, greaterThan(tester.getSize(lastTick).width));
+      // Off-screen idle bars (e.g. tick 5) must stay completely stationary (zero horizontal/vertical jitter).
+      final middleRectAfter = tester.getRect(middleTick);
+      expect(middleRectAfter.left, closeTo(middleRectBefore.left, 0.01));
+      expect(middleRectAfter.top, closeTo(middleRectBefore.top, 0.01));
     });
 
     testWidgets('docks flush on far-left AdaptiveRail edge on tablet when Pure Mode is off', (tester) async {

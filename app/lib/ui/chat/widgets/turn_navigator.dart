@@ -531,32 +531,41 @@ class _TickRail extends StatelessWidget {
           children: [
             Icon(AppIcons.turnNav, size: wide ? 15 : 13, color: iconColor),
             SizedBox(height: wide ? 8 : 6),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < tickCount; i++) ...[
-                  if (i > 0) SizedBox(height: tickGap),
-                  Builder(
-                    builder: (_) {
-                      final r = ratios[i];
-                      final visible = r > 0.001;
-                      final width = visible ? idleWidth + (maxWidth - idleWidth) * r : idleWidth;
-                      final height = visible ? 2.5 + 1.0 * r : 2.5;
-                      final color = visible ? Color.lerp(minTint, activeColor, r)! : idleColor;
-                      return Container(
-                        key: ValueKey('turn-nav-tick-$i'),
-                        width: width,
-                        height: height,
-                        decoration: BoxDecoration(
-                          color: color,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      );
-                    },
-                  ),
+            SizedBox(
+              width: maxWidth,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < tickCount; i++) ...[
+                    if (i > 0) SizedBox(height: tickGap),
+                    Builder(
+                      builder: (_) {
+                        final r = ratios[i];
+                        final visible = r > 0.001;
+                        final width = visible ? idleWidth + (maxWidth - idleWidth) * r : idleWidth;
+                        final height = visible ? 2.5 + 1.0 * r : 2.5;
+                        final color = visible ? Color.lerp(minTint, activeColor, r)! : idleColor;
+                        return SizedBox(
+                          height: 3.5,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              key: ValueKey('turn-nav-tick-$i'),
+                              width: width,
+                              height: height,
+                              decoration: BoxDecoration(
+                                color: color,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ],
         ),
