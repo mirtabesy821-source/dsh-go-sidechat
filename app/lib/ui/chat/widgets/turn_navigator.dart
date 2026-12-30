@@ -53,32 +53,44 @@ String _previewOf(String raw, int index) {
   return single;
 }
 
-/// Resolves which turn entry is currently active at the top of the viewport.
-String? activeTurnKeyFor({
-  required List<ChatRow> rows,
-  required List<({int index, double top})> laidOut,
-  required double topInset,
-}) {
-  if (rows.isEmpty || laidOut.isEmpty) return null;
-  laidOut.sort((a, b) => a.index.compareTo(b.index));
-  // Prefer the latest user row whose top is at or above the header band.
-  String? best;
-  for (final item in laidOut) {
-    if (item.top > topInset + 64) break;
-    final row = rows[item.index];
-    if (row is UserRow || (row is PendingRow && !row.prompt.isBackgroundTask)) {
-      best = row.key;
-    }
+bool _isTurnNavRow(ChatRow row) =>
+    row is UserRow || (row is PendingRow && !row.prompt.isBackgroundTask);
+
+String? _ownerTurnKeyAt(List<ChatRow> rows, int startIndex) {
+  for (var i = math.min(startIndex, rows.length - 1); i >= 0; i--) {
+    if (_isTurnNavRow(rows[i])) return rows[i].key;
   }
-  if (best != null) return best;
-  // Otherwise walk back from the topmost laid-out row to find its owning turn.
-  for (var i = laidOut.first.index; i >= 0; i--) {
-    final row = rows[i];
-    if (row is UserRow || (row is PendingRow && !row.prompt.isBackgroundTask)) {
-      return row.key;
-    }
+  for (var i = math.max(0, startIndex + 1); i < rows.length; i++) {
+    if (_isTurnNavRow(rows[i])) return rows[i].key;
   }
   return null;
+}
+
+/// Resolves which turn entry is currently active in the viewport.
+///
+/// - When the list is at the bottom ([atBottom]), the latest turn is active
+///   even if its user prompt sits near the composer below a long prior reply.
+/// - Otherwise, skips off-screen `cacheExtent` rows above the top bar by
+///   picking the first laid-out row whose [bottom] crosses the reading anchor
+///   (`topInset + 48`) and returning that row's owning turn.
+String? activeTurnKeyFor({
+  required List<ChatRow> rows,
+  required List<({int index, double top, double bottom})> laidOut,
+  required double topInset,
+  bool atBottom = false,
+}) {
+  if (rows.isEmpty) return null;
+  if (atBottom) {
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (_isTurnNavRow(rows[i])) return rows[i].key;
+    }
+    return null;
+  }
+  if (laidOut.isEmpty) return null;
+  final sorted = List.of(laidOut)..sort((a, b) => a.index.compareTo(b.index));
+  final readingAnchor = topInset + 48;
+  final anchor = sorted.where((item) => item.bottom > readingAnchor).firstOrNull ?? sorted.last;
+  return _ownerTurnKeyAt(rows, anchor.index);
 }
 
 /// Left-edge slim tick bar + floating glass popover listing every user prompt

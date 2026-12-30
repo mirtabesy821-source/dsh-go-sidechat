@@ -291,6 +291,7 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
         WidgetsBinding.instance.addPostFrameCallback(step);
       } else {
         _followScheduled = false;
+        _onVisibleRowsChanged();
       }
     }
 
@@ -323,6 +324,7 @@ mixin _Following<T extends StatefulWidget> on State<T>, TickerProvider {
     _newCount.value = 0;
     _showJump.value = false;
     _follow();
+    _afterFrame(_onVisibleRowsChanged);
   }
 
   void _reportScrolledUnder(ScrollMetrics m) {

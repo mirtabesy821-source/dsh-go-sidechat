@@ -96,6 +96,7 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
 
   /// Left-edge turn navigator active turn + far-jump veil.
   final _activeTurnKey = ValueNotifier<String?>(null);
+  String? _pinnedNavKey;
   late final _veil = AnimationController(vsync: this, value: 1);
   double _veilShift = 0;
   int _landings = 0;
@@ -107,15 +108,29 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
   ValueNotifier<double>? get _scrolledUnder => widget.scrolledUnder;
 
   @override
+  void _userTookOver() => _pinnedNavKey = null;
+
+  @override
   void _onVisibleRowsChanged() => _syncActiveTurn();
 
   void _syncActiveTurn() {
     if (!mounted) return;
-    final next = activeTurnKeyFor(rows: _rows, laidOut: _laidOutRows().toList(), topInset: widget.topInset);
+    final pinned = _pinnedNavKey;
+    if (pinned != null && _index.containsKey(pinned)) {
+      if (_activeTurnKey.value != pinned) _activeTurnKey.value = pinned;
+      return;
+    }
+    _pinnedNavKey = null;
+    final next = activeTurnKeyFor(
+      rows: _rows,
+      laidOut: _laidOutRows().toList(),
+      topInset: widget.topInset,
+      atBottom: _atBottom(),
+    );
     if (next != null && _activeTurnKey.value != next) _activeTurnKey.value = next;
   }
 
-  Iterable<({int index, double top})> _laidOutRows() sync* {
+  Iterable<({int index, double top, double bottom})> _laidOutRows() sync* {
     final viewport = _centerKey.currentContext?.findRenderObject()?.parent;
     if (viewport is! RenderViewport || !viewport.hasSize) return;
     final split = _split;
@@ -127,7 +142,8 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
         if (slot == null || !child.hasSize) continue;
         final index = forward ? split + slot : split - 1 - slot;
         if (index < 0 || index >= _rows.length) continue;
-        yield (index: index, top: child.localToGlobal(Offset.zero, ancestor: viewport).dy);
+        final top = child.localToGlobal(Offset.zero, ancestor: viewport).dy;
+        yield (index: index, top: top, bottom: top + child.size.height);
       }
     }
   }
@@ -148,6 +164,8 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
     final leave = AppMotion.of(context, AppMotion.quick);
     final arrive = AppMotion.of(context, AppMotion.standard);
     _pinned = false;
+    _pinnedNavKey = key;
+    _activeTurnKey.value = key;
     _turnHeadKey = null;
     _goingUp = false;
     _followWaiting = false;
@@ -167,7 +185,10 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
       } else {
         await position.animateTo(to, duration: glide, curve: AppMotion.glide);
       }
-      if (current()) _activeTurnKey.value = key;
+      if (current()) {
+        _pinnedNavKey = key;
+        _activeTurnKey.value = key;
+      }
       return;
     }
 
@@ -190,6 +211,7 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
     }
     if (!mounted || landing != _landings) return;
     _veilShift = up ? -12 : 12;
+    _pinnedNavKey = key;
     _activeTurnKey.value = key;
     await _veil.animateTo(1, duration: arrive, curve: AppMotion.enter);
   }
@@ -268,6 +290,7 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
       _splitChosen = false;
       _splitKey = null;
       _turnHeadKey = null;
+      _pinnedNavKey = null;
       _fresh.clear();
       _settling.clear();
       _lastPendingCount = rows.whereType<PendingRow>().length;
@@ -276,6 +299,7 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
       _goingUp = false;
       _followNow = true;
       _afterFrame(() {
+        _activeTurnKey.value = null;
         _showJump.value = false;
         _hasNew.value = false;
         _newCount.value = 0;
@@ -295,6 +319,7 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
     final sentPending = pending > _lastPendingCount;
     if (sentPending) {
       // 自己刚发了消息:无论之前翻到哪,都先切回当前轮并从开头停住。
+      _pinnedNavKey = null;
       _pinned = true;
       _goingUp = false;
       _followNow = true;
@@ -325,6 +350,7 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
       initialRunning: (!hadSplit || switched) && running != null,
       split: _split,
     );
+    _afterFrame(_syncActiveTurn);
 
     if (!widget.scrollable) return;
     if (_pinned) {

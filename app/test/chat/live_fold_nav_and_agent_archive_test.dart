@@ -11,6 +11,7 @@ import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/ui/chat/chat_list.dart' show ChatRowList;
 import 'package:dsh_app/ui/chat/chat_rows.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
+import 'package:dsh_app/ui/chat/widgets/turn_navigator.dart' show activeTurnKeyFor;
 import 'package:dsh_app/ui/chat/widgets/turn_process.dart';
 import 'package:dsh_app/ui/fx/orbs/thinking_orb.dart';
 import 'package:dsh_app/ui/shell/home_shell.dart';
@@ -195,6 +196,54 @@ void main() {
   });
 
   group('left-edge TurnNavigator', () {
+    test('activeTurnKeyFor selects latest turn at bottom even when prior reply fills screen', () {
+      final rows = <ChatRow>[
+        for (var i = 1; i <= 8; i++) ...[
+          UserRow(user(i * 2 - 1, '7.$i')),
+          if (i < 8) AssistantRow(assistant(i * 2, '第 $i 轮长回答')),
+        ],
+      ];
+      // Turn 5 is lingering in cacheExtent above viewport, Turn 7's long answer
+      // fills the top of the screen, and Turn 8 ("7.8") sits near the composer.
+      final laidOut = <({int index, double top, double bottom})>[
+        (index: 9, top: -640, bottom: -40), // Turn 5 assistant (off-screen cacheExtent)
+        (index: 13, top: -40, bottom: 560), // Turn 7 assistant (visible)
+        (index: 14, top: 580, bottom: 630), // Turn 8 user bubble at bottom
+      ];
+
+      // At the bottom of the chat -> must highlight Turn 8 (latest turn).
+      expect(
+        activeTurnKeyFor(rows: rows, laidOut: laidOut, topInset: 64, atBottom: true),
+        rows[14].key,
+      );
+
+      // Scrolled up (not at bottom) -> must ignore Turn 5 in cacheExtent and
+      // pick Turn 7 whose answer occupies the reading anchor (64 + 48 = 112).
+      expect(
+        activeTurnKeyFor(rows: rows, laidOut: laidOut, topInset: 64, atBottom: false),
+        rows[12].key,
+      );
+    });
+
+    test('activeTurnKeyFor skips tiny sliver of previous turn peeking under header', () {
+      final rows = <ChatRow>[
+        UserRow(user(1, '问题 1')),
+        AssistantRow(assistant(2, '回答 1')),
+        UserRow(user(3, '问题 2')),
+        AssistantRow(assistant(4, '回答 2')),
+      ];
+      final laidOut = <({int index, double top, double bottom})>[
+        (index: 1, top: -200, bottom: 80), // 16px peeking below topInset=64 (<= 64+48)
+        (index: 2, top: 96, bottom: 144), // Turn 2 prompt right below
+        (index: 3, top: 152, bottom: 520), // Turn 2 answer
+      ];
+
+      expect(
+        activeTurnKeyFor(rows: rows, laidOut: laidOut, topInset: 64, atBottom: false),
+        rows[2].key,
+      );
+    });
+
     testWidgets('renders rail on left edge, opens outline, and jumps to earlier turn', (tester) async {
       usePhoneView(tester);
       final rows = <ChatRow>[
@@ -229,6 +278,11 @@ void main() {
       expect(railRect.width, greaterThanOrEqualTo(28));
       expect(railRect.height, greaterThanOrEqualTo(48));
 
+      // Opened at the bottom of a 12-turn list: the bottommost (12th) tick must be active (wider).
+      final ticksAtBottom = find.descendant(of: rail, matching: find.byType(AnimatedContainer));
+      expect(ticksAtBottom, findsNWidgets(12));
+      expect(tester.getSize(ticksAtBottom.last).width, greaterThan(tester.getSize(ticksAtBottom.first).width));
+
       await tester.tap(rail);
       await pumpFrames(tester, 6);
 
@@ -242,6 +296,9 @@ void main() {
 
       expect(find.byKey(const ValueKey('turn-nav-panel')), findsNothing);
       expect(find.text('第 1 个问题：热力学公式怎么推导'), findsOneWidget);
+      // After jumping to turn 1, the topmost (1st) tick must be active.
+      final ticksAtTop = find.descendant(of: rail, matching: find.byType(AnimatedContainer));
+      expect(tester.getSize(ticksAtTop.first).width, greaterThan(tester.getSize(ticksAtTop.last).width));
     });
 
     testWidgets('docks flush on far-left AdaptiveRail edge on tablet when Pure Mode is off', (tester) async {

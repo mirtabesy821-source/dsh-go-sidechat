@@ -321,13 +321,31 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   }
 
   final _activeTurnKey = ValueNotifier<String?>(null);
+  String? _pinnedNavKey;
 
   @override
   void _onVisibleRowsChanged() => _syncActiveTurn();
 
+  @override
+  void _onLandedTurn(String key) {
+    _pinnedNavKey = key;
+    if (_activeTurnKey.value != key) _activeTurnKey.value = key;
+  }
+
   void _syncActiveTurn() {
     if (!mounted) return;
-    final next = activeTurnKeyFor(rows: _rows, laidOut: _laidOutRows().toList(), topInset: widget.topInset);
+    final pinned = _pinnedNavKey;
+    if (pinned != null && _index.containsKey(pinned)) {
+      if (_activeTurnKey.value != pinned) _activeTurnKey.value = pinned;
+      return;
+    }
+    _pinnedNavKey = null;
+    final next = activeTurnKeyFor(
+      rows: _rows,
+      laidOut: _laidOutRows().toList(),
+      topInset: widget.topInset,
+      atBottom: _atBottom(),
+    );
     if (next != null && _activeTurnKey.value != next) _activeTurnKey.value = next;
   }
 
@@ -360,7 +378,12 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     if (oldWidget.sessionId != widget.sessionId) {
       _accountSwitch = null;
       _turnHeadKey = null;
+      _pinnedNavKey = null;
       _lastPendingCount = 0;
+      _afterFrame(() {
+        _activeTurnKey.value = null;
+        _syncActiveTurn();
+      });
     }
     // Rows call the callbacks through `widget` when tapped; only whether
     // each is there shapes what they show.
@@ -410,7 +433,10 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   }
 
   @override
-  void _userTookOver() => _openingVersion = null;
+  void _userTookOver() {
+    _openingVersion = null;
+    _pinnedNavKey = null;
+  }
 
   @override
   void _leaveBottom() {
@@ -539,6 +565,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     final sentPending = s.pending.length > _lastPendingCount;
     if (sentPending) {
       // 自己刚发了消息:无论之前翻到哪,都先切回当前轮并从开头停住。
+      _pinnedNavKey = null;
       _pinned = true;
       _goingUp = false;
       _followNow = true;
@@ -603,6 +630,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     }
 
     if (_split != previousSplit) _historySliver = null;
+    _afterFrame(_syncActiveTurn);
 
     if (uiTraceEnabled) {
       uiTrace('chat-list', 'rows', {

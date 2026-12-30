@@ -41,6 +41,10 @@ mixin _Landing on ConsumerState<ChatList>, TickerProvider {
   /// Makes row [index] the first after the center.
   void _startAt(int index);
 
+  /// Called when [_landOn] targets [key] so [TurnNavigator] pins that turn
+  /// until the user scrolls or jumps to bottom.
+  void _onLandedTurn(String key) {}
+
   void _disposeLanding() {
     _stamp.dispose();
     _glow.dispose();
@@ -59,8 +63,8 @@ mixin _Landing on ConsumerState<ChatList>, TickerProvider {
     ),
   );
 
-  /// The rows laid out now: their index in [_rows], their top in the viewport.
-  Iterable<({int index, double top})> _laidOutRows() sync* {
+  /// The rows laid out now: their index in [_rows], and top/bottom in the viewport.
+  Iterable<({int index, double top, double bottom})> _laidOutRows() sync* {
     final viewport = _centerKey.currentContext?.findRenderObject()?.parent;
     if (viewport is! RenderViewport || !viewport.hasSize) return;
     final split = _split;
@@ -72,7 +76,8 @@ mixin _Landing on ConsumerState<ChatList>, TickerProvider {
         if (slot == null || !child.hasSize) continue;
         final index = forward ? split + slot : split - 1 - slot;
         if (index < 0 || index >= _rows.length) continue;
-        yield (index: index, top: child.localToGlobal(Offset.zero, ancestor: viewport).dy);
+        final top = child.localToGlobal(Offset.zero, ancestor: viewport).dy;
+        yield (index: index, top: top, bottom: top + child.size.height);
       }
     }
   }
@@ -93,6 +98,7 @@ mixin _Landing on ConsumerState<ChatList>, TickerProvider {
     final leave = AppMotion.of(context, AppMotion.quick);
     final arrive = AppMotion.of(context, AppMotion.standard);
     _leaveBottom();
+    _onLandedTurn(key);
     // The row's top (its gap above the bubble included) meets the header's
     // bottom edge.
     final top = widget.topInset;
@@ -111,7 +117,10 @@ mixin _Landing on ConsumerState<ChatList>, TickerProvider {
       } else {
         await position.animateTo(to, duration: glide, curve: AppMotion.glide);
       }
-      if (current()) _lightUp(key);
+      if (current()) {
+        _onLandedTurn(key);
+        _lightUp(key);
+      }
       return;
     }
 
@@ -135,6 +144,7 @@ mixin _Landing on ConsumerState<ChatList>, TickerProvider {
     // A newer landing has the veil now.
     if (!mounted || landing != _landings) return;
     _veilShift = up ? -12 : 12;
+    _onLandedTurn(key);
     _lightUp(key);
     await _veil.animateTo(1, duration: arrive, curve: AppMotion.enter);
   }
