@@ -321,6 +321,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   }
 
   final _activeTurnKey = ValueNotifier<String?>(null);
+  final _turnVisibility = ValueNotifier<Map<String, double>>(const {});
   String? _pinnedNavKey;
 
   @override
@@ -334,18 +335,34 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
 
   void _syncActiveTurn() {
     if (!mounted) return;
+    final laidOut = _laidOutRows().toList();
+    final vis = turnVisibilitiesFor(
+      rows: _rows,
+      laidOut: laidOut,
+      topInset: widget.topInset,
+      viewportHeight: _viewportHeight(),
+      bottomInset: widget.bottomInset,
+    );
+    if (!turnVisibilitiesEqual(_turnVisibility.value, vis)) {
+      _turnVisibility.value = vis;
+    }
     final pinned = _pinnedNavKey;
     if (pinned != null && _index.containsKey(pinned)) {
       if (_activeTurnKey.value != pinned) _activeTurnKey.value = pinned;
       return;
     }
     _pinnedNavKey = null;
-    final next = activeTurnKeyFor(
-      rows: _rows,
-      laidOut: _laidOutRows().toList(),
-      topInset: widget.topInset,
-      atBottom: _atBottom(),
-    );
+    String? next;
+    if (vis.isNotEmpty) {
+      next = vis.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+    } else {
+      next = activeTurnKeyFor(
+        rows: _rows,
+        laidOut: laidOut,
+        topInset: widget.topInset,
+        atBottom: _atBottom(),
+      );
+    }
     if (next != null && _activeTurnKey.value != next) _activeTurnKey.value = next;
   }
 
@@ -353,6 +370,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   void dispose() {
     if (widget.toTop?.onTap == _goToTop) widget.toTop?.onTap = null;
     _activeTurnKey.dispose();
+    _turnVisibility.dispose();
     // This conversation's calls leave the tool summary caches with it.
     forgetToolSummaries({
       for (final item in _builtState?.items ?? const <ChatItem>[])
@@ -382,6 +400,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       _lastPendingCount = 0;
       _afterFrame(() {
         _activeTurnKey.value = null;
+        _turnVisibility.value = const {};
         _syncActiveTurn();
       });
     }
@@ -1181,6 +1200,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
                 child: TurnNavigator(
                   entries: extractTurnNavEntries(rows),
                   activeRowKey: _activeTurnKey,
+                  turnVisibility: _turnVisibility,
                   topInset: widget.topInset,
                   bottomInset: widget.bottomInset,
                   onJump: (key) => unawaited(_landOn(key)),

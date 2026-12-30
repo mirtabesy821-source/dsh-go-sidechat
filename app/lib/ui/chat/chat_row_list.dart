@@ -96,6 +96,7 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
 
   /// Left-edge turn navigator active turn + far-jump veil.
   final _activeTurnKey = ValueNotifier<String?>(null);
+  final _turnVisibility = ValueNotifier<Map<String, double>>(const {});
   String? _pinnedNavKey;
   late final _veil = AnimationController(vsync: this, value: 1);
   double _veilShift = 0;
@@ -113,20 +114,42 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
   @override
   void _onVisibleRowsChanged() => _syncActiveTurn();
 
+  double _viewportHeight() {
+    final viewport = _centerKey.currentContext?.findRenderObject()?.parent;
+    if (viewport is RenderViewport && viewport.hasSize) return viewport.size.height;
+    return 0;
+  }
+
   void _syncActiveTurn() {
     if (!mounted) return;
+    final laidOut = _laidOutRows().toList();
+    final vis = turnVisibilitiesFor(
+      rows: _rows,
+      laidOut: laidOut,
+      topInset: widget.topInset,
+      viewportHeight: _viewportHeight(),
+      bottomInset: widget.bottomInset,
+    );
+    if (!turnVisibilitiesEqual(_turnVisibility.value, vis)) {
+      _turnVisibility.value = vis;
+    }
     final pinned = _pinnedNavKey;
     if (pinned != null && _index.containsKey(pinned)) {
       if (_activeTurnKey.value != pinned) _activeTurnKey.value = pinned;
       return;
     }
     _pinnedNavKey = null;
-    final next = activeTurnKeyFor(
-      rows: _rows,
-      laidOut: _laidOutRows().toList(),
-      topInset: widget.topInset,
-      atBottom: _atBottom(),
-    );
+    String? next;
+    if (vis.isNotEmpty) {
+      next = vis.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+    } else {
+      next = activeTurnKeyFor(
+        rows: _rows,
+        laidOut: laidOut,
+        topInset: widget.topInset,
+        atBottom: _atBottom(),
+      );
+    }
     if (next != null && _activeTurnKey.value != next) _activeTurnKey.value = next;
   }
 
@@ -243,6 +266,7 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
   void dispose() {
     if (widget.toTop?.onTap == _goToTop) widget.toTop?.onTap = null;
     _activeTurnKey.dispose();
+    _turnVisibility.dispose();
     _veil.dispose();
     _glide.dispose();
     _scroll.dispose();
@@ -300,6 +324,7 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
       _followNow = true;
       _afterFrame(() {
         _activeTurnKey.value = null;
+        _turnVisibility.value = const {};
         _showJump.value = false;
         _hasNew.value = false;
         _newCount.value = 0;
@@ -493,6 +518,7 @@ class _ChatRowListState extends ConsumerState<ChatRowList> with TickerProviderSt
               child: TurnNavigator(
                 entries: extractTurnNavEntries(rows),
                 activeRowKey: _activeTurnKey,
+                turnVisibility: _turnVisibility,
                 topInset: widget.topInset,
                 bottomInset: widget.bottomInset,
                 onJump: (key) => unawaited(_landOn(key)),

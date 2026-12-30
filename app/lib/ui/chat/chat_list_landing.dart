@@ -63,6 +63,12 @@ mixin _Landing on ConsumerState<ChatList>, TickerProvider {
     ),
   );
 
+  double _viewportHeight() {
+    final viewport = _centerKey.currentContext?.findRenderObject()?.parent;
+    if (viewport is RenderViewport && viewport.hasSize) return viewport.size.height;
+    return 0;
+  }
+
   /// The rows laid out now: their index in [_rows], and top/bottom in the viewport.
   Iterable<({int index, double top, double bottom})> _laidOutRows() sync* {
     final viewport = _centerKey.currentContext?.findRenderObject()?.parent;

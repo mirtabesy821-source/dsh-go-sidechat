@@ -93,6 +93,47 @@ String? activeTurnKeyFor({
   return _ownerTurnKeyAt(rows, anchor.index);
 }
 
+/// Computes each visible turn's share (`0.0..1.0`) of the reading viewport
+/// `[topInset, viewportHeight - bottomInset]`.
+///
+/// Rows completely outside the visible band (including Flutter's `cacheExtent`)
+/// contribute `0`, so off-screen turns stay omitted from the returned map.
+Map<String, double> turnVisibilitiesFor({
+  required List<ChatRow> rows,
+  required List<({int index, double top, double bottom})> laidOut,
+  required double topInset,
+  required double viewportHeight,
+  double bottomInset = 0,
+}) {
+  if (rows.isEmpty || laidOut.isEmpty || viewportHeight <= 0) return const {};
+  final visibleTop = topInset;
+  final visibleBottom = math.max(visibleTop + 1.0, viewportHeight - bottomInset);
+  final visibleSpan = visibleBottom - visibleTop;
+  final pixelsByTurn = <String, double>{};
+  for (final item in laidOut) {
+    final overlap = math.min(item.bottom, visibleBottom) - math.max(item.top, visibleTop);
+    if (overlap <= 0) continue;
+    final owner = _ownerTurnKeyAt(rows, item.index);
+    if (owner == null) continue;
+    pixelsByTurn[owner] = (pixelsByTurn[owner] ?? 0) + overlap;
+  }
+  if (pixelsByTurn.isEmpty) return const {};
+  return {
+    for (final entry in pixelsByTurn.entries) entry.key: (entry.value / visibleSpan).clamp(0.0, 1.0),
+  };
+}
+
+/// Returns true when two visibility snapshots agree within a 0.5% tolerance.
+bool turnVisibilitiesEqual(Map<String, double> a, Map<String, double> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (final entry in a.entries) {
+    final other = b[entry.key];
+    if (other == null || (entry.value - other).abs() >= 0.005) return false;
+  }
+  return true;
+}
+
 /// Left-edge slim tick bar + floating glass popover listing every user prompt
 /// in the current conversation.
 class TurnNavigator extends StatefulWidget {
@@ -100,6 +141,7 @@ class TurnNavigator extends StatefulWidget {
     super.key,
     required this.entries,
     required this.activeRowKey,
+    this.turnVisibility,
     required this.onJump,
     required this.topInset,
     required this.bottomInset,
@@ -107,6 +149,7 @@ class TurnNavigator extends StatefulWidget {
 
   final List<TurnNavEntry> entries;
   final ValueListenable<String?> activeRowKey;
+  final ValueListenable<Map<String, double>>? turnVisibility;
   final ValueChanged<String> onJump;
   final double topInset;
   final double bottomInset;
@@ -179,11 +222,17 @@ class _TurnNavigatorState extends State<TurnNavigator> {
     if (!mounted || widget.entries.isEmpty) return const SizedBox.shrink();
     final l10n = railContext.l10n;
     final scheme = Theme.of(railContext).colorScheme;
-    return ValueListenableBuilder<String?>(
-      valueListenable: widget.activeRowKey,
-      builder: (context, activeKey, _) {
+    final listenable = Listenable.merge([
+      widget.activeRowKey,
+      ?widget.turnVisibility,
+    ]);
+    return AnimatedBuilder(
+      animation: listenable,
+      builder: (context, _) {
         final entries = widget.entries;
         if (entries.isEmpty) return const SizedBox.shrink();
+        final activeKey = widget.activeRowKey.value;
+        final visibilities = widget.turnVisibility?.value ?? const <String, double>{};
         final effectiveActive = activeKey ?? entries.last.rowKey;
         return Semantics(
           button: true,
@@ -201,9 +250,10 @@ class _TurnNavigatorState extends State<TurnNavigator> {
                 child: _TickRail(
                   entries: entries,
                   activeRowKey: effectiveActive,
+                  visibilities: visibilities,
                   wide: true,
                   activeColor: scheme.primary,
-                  idleColor: scheme.onSurfaceVariant.withValues(alpha: 0.42),
+                  idleColor: scheme.onSurfaceVariant.withValues(alpha: 0.38),
                   iconColor: scheme.onSurfaceVariant,
                 ),
               ),
@@ -228,10 +278,16 @@ class _TurnNavigatorState extends State<TurnNavigator> {
     final dsh = DshColors.of(context);
     final top = widget.topInset + 12;
     final bottom = widget.bottomInset + 20;
+    final listenable = Listenable.merge([
+      widget.activeRowKey,
+      ?widget.turnVisibility,
+    ]);
 
-    return ValueListenableBuilder<String?>(
-      valueListenable: widget.activeRowKey,
-      builder: (context, activeKey, _) {
+    return AnimatedBuilder(
+      animation: listenable,
+      builder: (context, _) {
+        final activeKey = widget.activeRowKey.value;
+        final visibilities = widget.turnVisibility?.value ?? const <String, double>{};
         final effectiveActive = activeKey ?? entries.last.rowKey;
         if (!_open) {
           // When AdaptiveRail is on screen, the pill docks directly into its
@@ -260,9 +316,10 @@ class _TurnNavigatorState extends State<TurnNavigator> {
                           child: _TickRail(
                             entries: entries,
                             activeRowKey: effectiveActive,
+                            visibilities: visibilities,
                             wide: wide,
                             activeColor: scheme.primary,
-                            idleColor: scheme.onSurfaceVariant.withValues(alpha: 0.42),
+                            idleColor: scheme.onSurfaceVariant.withValues(alpha: 0.38),
                             iconColor: scheme.onSurfaceVariant,
                           ),
                         ),
@@ -412,6 +469,7 @@ class _TickRail extends StatelessWidget {
   const _TickRail({
     required this.entries,
     required this.activeRowKey,
+    required this.visibilities,
     required this.wide,
     required this.activeColor,
     required this.idleColor,
@@ -420,6 +478,7 @@ class _TickRail extends StatelessWidget {
 
   final List<TurnNavEntry> entries;
   final String activeRowKey;
+  final Map<String, double> visibilities;
   final bool wide;
   final Color activeColor;
   final Color idleColor;
@@ -430,24 +489,42 @@ class _TickRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final total = entries.length;
-    final activeIdx = entries.indexWhere((e) => e.rowKey == activeRowKey);
     final tickCount = math.min(total, _maxTicks);
-    final activeTick = activeIdx < 0
-        ? tickCount - 1
-        : total <= _maxTicks
-        ? activeIdx
-        : ((activeIdx * (tickCount - 1)) / math.max(1, total - 1)).round();
+    final ratios = List<double>.filled(tickCount, 0.0);
 
-    final activeWidth = wide ? 20.0 : 16.0;
-    final idleWidth = wide ? 12.0 : 10.0;
+    var anyVisible = false;
+    if (visibilities.isNotEmpty) {
+      for (var i = 0; i < total; i++) {
+        final r = visibilities[entries[i].rowKey] ?? 0.0;
+        if (r <= 0.001) continue;
+        anyVisible = true;
+        final bucket = total <= _maxTicks
+            ? i
+            : ((i * (tickCount - 1)) / math.max(1, total - 1)).round();
+        ratios[bucket] = (ratios[bucket] + r).clamp(0.0, 1.0);
+      }
+    }
+    if (!anyVisible) {
+      final activeIdx = entries.indexWhere((e) => e.rowKey == activeRowKey);
+      final activeTick = activeIdx < 0
+          ? tickCount - 1
+          : total <= _maxTicks
+          ? activeIdx
+          : ((activeIdx * (tickCount - 1)) / math.max(1, total - 1)).round();
+      ratios[activeTick] = 1.0;
+    }
+
+    final maxWidth = wide ? 24.0 : 18.0;
+    final idleWidth = wide ? 10.0 : 8.0;
     final tickGap = wide ? 6.5 : 5.5;
+    final minTint = activeColor.withValues(alpha: 0.30);
 
     return GlassSurface(
       tier: GlassTier.pill,
       borderRadius: BorderRadius.circular(wide ? 18 : 14),
       padding: EdgeInsets.symmetric(horizontal: wide ? 8 : 5, vertical: wide ? 10 : 8),
       child: ConstrainedBox(
-        constraints: BoxConstraints(minWidth: activeWidth, minHeight: wide ? 34 : 30),
+        constraints: BoxConstraints(minWidth: maxWidth, minHeight: wide ? 34 : 30),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -460,14 +537,23 @@ class _TickRail extends StatelessWidget {
               children: [
                 for (var i = 0; i < tickCount; i++) ...[
                   if (i > 0) SizedBox(height: tickGap),
-                  AnimatedContainer(
-                    duration: AppMotion.of(context, AppMotion.quick),
-                    width: i == activeTick ? activeWidth : idleWidth,
-                    height: i == activeTick ? 3.5 : 2.5,
-                    decoration: BoxDecoration(
-                      color: i == activeTick ? activeColor : idleColor,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+                  Builder(
+                    builder: (_) {
+                      final r = ratios[i];
+                      final visible = r > 0.001;
+                      final width = visible ? idleWidth + (maxWidth - idleWidth) * r : idleWidth;
+                      final height = visible ? 2.5 + 1.0 * r : 2.5;
+                      final color = visible ? Color.lerp(minTint, activeColor, r)! : idleColor;
+                      return Container(
+                        key: ValueKey('turn-nav-tick-$i'),
+                        width: width,
+                        height: height,
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ],

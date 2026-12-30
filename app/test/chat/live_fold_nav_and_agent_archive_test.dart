@@ -11,7 +11,7 @@ import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/ui/chat/chat_list.dart' show ChatRowList;
 import 'package:dsh_app/ui/chat/chat_rows.dart';
 import 'package:dsh_app/ui/chat/chat_screen.dart';
-import 'package:dsh_app/ui/chat/widgets/turn_navigator.dart' show activeTurnKeyFor;
+import 'package:dsh_app/ui/chat/widgets/turn_navigator.dart' show activeTurnKeyFor, turnVisibilitiesFor;
 import 'package:dsh_app/ui/chat/widgets/turn_process.dart';
 import 'package:dsh_app/ui/fx/orbs/thinking_orb.dart';
 import 'package:dsh_app/ui/shell/home_shell.dart';
@@ -244,6 +244,34 @@ void main() {
       );
     });
 
+    test('turnVisibilitiesFor computes per-turn visible screen share and excludes off-screen rows', () {
+      final rows = <ChatRow>[
+        for (var i = 1; i <= 8; i++) ...[
+          UserRow(user(i * 2 - 1, '7.$i')),
+          if (i < 8) AssistantRow(assistant(i * 2, '第 $i 轮回答')),
+        ],
+      ];
+      // Visible band: topInset=64 .. viewportHeight-bottomInset = 764-100 = 664 (span = 600).
+      final laidOut = <({int index, double top, double bottom})>[
+        (index: 9, top: -400, bottom: 20), // Turn 5 assistant: off-screen above topInset (64)
+        (index: 13, top: -100, bottom: 544), // Turn 7 assistant: visible 64..544 = 480px (80%)
+        (index: 14, top: 574, bottom: 664), // Turn 8 user bubble: visible 574..664 = 90px (15%)
+      ];
+
+      final vis = turnVisibilitiesFor(
+        rows: rows,
+        laidOut: laidOut,
+        topInset: 64,
+        viewportHeight: 764,
+        bottomInset: 100,
+      );
+
+      expect(vis.containsKey(rows[8].key), isFalse); // Turn 5 off-screen
+      expect(vis[rows[12].key], closeTo(0.80, 0.001)); // Turn 7 = 80%
+      expect(vis[rows[14].key], closeTo(0.15, 0.001)); // Turn 8 = 15%
+      expect(vis.length, 2);
+    });
+
     testWidgets('renders rail on left edge, opens outline, and jumps to earlier turn', (tester) async {
       usePhoneView(tester);
       final rows = <ChatRow>[
@@ -278,10 +306,16 @@ void main() {
       expect(railRect.width, greaterThanOrEqualTo(28));
       expect(railRect.height, greaterThanOrEqualTo(48));
 
-      // Opened at the bottom of a 12-turn list: the bottommost (12th) tick must be active (wider).
-      final ticksAtBottom = find.descendant(of: rail, matching: find.byType(AnimatedContainer));
-      expect(ticksAtBottom, findsNWidgets(12));
-      expect(tester.getSize(ticksAtBottom.last).width, greaterThan(tester.getSize(ticksAtBottom.first).width));
+      // Opened at the bottom of a 12-turn list: off-screen turn 1 keeps normal
+      // width while visible bottom turns expand horizontally with deeper color.
+      final firstTick = find.byKey(const ValueKey('turn-nav-tick-0'));
+      final lastTick = find.byKey(const ValueKey('turn-nav-tick-11'));
+      expect(firstTick, findsOneWidget);
+      expect(lastTick, findsOneWidget);
+      expect(tester.getSize(lastTick).width, greaterThan(tester.getSize(firstTick).width));
+      final firstColorBottom = (tester.widget<Container>(firstTick).decoration! as BoxDecoration).color!;
+      final lastColorBottom = (tester.widget<Container>(lastTick).decoration! as BoxDecoration).color!;
+      expect(lastColorBottom, isNot(firstColorBottom));
 
       await tester.tap(rail);
       await pumpFrames(tester, 6);
@@ -296,9 +330,8 @@ void main() {
 
       expect(find.byKey(const ValueKey('turn-nav-panel')), findsNothing);
       expect(find.text('第 1 个问题：热力学公式怎么推导'), findsOneWidget);
-      // After jumping to turn 1, the topmost (1st) tick must be active.
-      final ticksAtTop = find.descendant(of: rail, matching: find.byType(AnimatedContainer));
-      expect(tester.getSize(ticksAtTop.first).width, greaterThan(tester.getSize(ticksAtTop.last).width));
+      // After jumping to turn 1, turn 1 is on screen (wider) and turn 12 is off-screen (idle width).
+      expect(tester.getSize(firstTick).width, greaterThan(tester.getSize(lastTick).width));
     });
 
     testWidgets('docks flush on far-left AdaptiveRail edge on tablet when Pure Mode is off', (tester) async {
